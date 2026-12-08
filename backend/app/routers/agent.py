@@ -21,6 +21,7 @@ from app.schemas import (
     ActivationIn,
     AttackDecisionIn,
     FormationSplitIn,
+    GameAiIn,
     ScentingFearIn,
     ActionIn,
     CondemnIn,
@@ -1717,6 +1718,125 @@ async def random_action(
     keys = {_key(a["type"], a["seat"], a["params"]) for a in decision["actions"]}
     entry = await _do(session, game_id, AgentActionIn(type=pick["type"], seat=who, params=params), keys)
     return {"log": _log_out(entry), "decision": await _decision(session, game_id)}
+
+
+# --- playing against the app ---
+#
+# A game can have a seat the app plays (Game.ai_seat), with one of the
+# policies in app/engine/opponents.py. POST /games/{id}/ai/play takes that
+# seat's decisions while the game's waiting on it - for a while at most, so
+# the page can show its moves as they're made (call it again until it's
+# played nothing). Decisions are taken as the training env takes them (see
+# app/engine/env.py): only the seat the game's waiting on acts, from its
+# actions that can be applied as listed, and an action the game refuses isn't
+# picked again until something else happens.
+
+# How long one call plays for at most, in seconds, and how many actions.
+AI_BUDGET = 1.5
+AI_MAX_ACTIONS = 60
+
+# Actions the game refused each game's AI seat, since its last that worked.
+_ai_refused: dict[int, set[str]] = {}
+
+
+@router.put("/{game_id}/ai")
+async def set_ai(game_id: int, payload: GameAiIn, session: AsyncSession = Depends(get_session)):
+    # Which seat the app plays, and with what (seat None: neither).
+    from app.engine import opponents
+
+    game = await g._load_game(session, game_id, pending_ok=True)
+    if payload.seat is not None:
+        if payload.seat not in {p.seat for p in game.players}:
+            raise HTTPException(status_code=400, detail=f"no seat {payload.seat}")
+        policy = payload.policy or opponents.SCRIPTED
+        if not opponents.valid(policy):
+            raise HTTPException(status_code=400, detail=f"no such opponent: {policy}")
+        game.ai_seat, game.ai_policy = payload.seat, policy
+    else:
+        game.ai_seat, game.ai_policy = None, None
+    _ai_refused.pop(game_id, None)
+    live = game_store.get(game_id)
+    if live.autosave:
+        g.saves.save_current(game, live.catalog, g._summary(live))
+    return g._game_out(game)
+
+
+@router.post("/{game_id}/ai/play")
+async def play_ai(game_id: int, session: AsyncSession = Depends(get_session)):
+    # Plays the app's seat while the game's waiting on it (for AI_BUDGET
+    # seconds at most): what it did, and the game now. `waiting`: whether
+    # it's still the app's decision (call again), and `stuck`: why it can't
+    # go on, if it can't.
+    import random
+
+    from app.engine import opponents
+    from app.engine.env import Decision
+
+    game = await g._load_game(session, game_id, pending_ok=True)
+    seat, policy_id = game.ai_seat, game.ai_policy
+    played: list[dict] = []
+    stuck = None
+    waiting = False
+    if seat is not None and policy_id is not None:
+        try:
+            policy = opponents.get(policy_id)
+        except Exception as exc:  # (e.g. a checkpoint that no longer loads)
+            raise HTTPException(status_code=400, detail=f"{policy_id}: {exc}") from exc
+        refused = _ai_refused.setdefault(game_id, set())
+        rng = random.Random()
+        started = time.perf_counter()
+        while True:
+            live = game_store.get(game_id)
+            game = live.game
+            if game.status == "finished":
+                waiting = False
+                break
+            # (Whose decision it is first - listing every action takes
+            # longer.)
+            waiting = (await _waiting_for(session, game))["seat"] == seat
+            if not waiting:
+                break
+            if len(played) >= AI_MAX_ACTIONS or time.perf_counter() - started > AI_BUDGET:
+                break
+            decision = await _decision(session, game_id)
+            if decision["waiting_for"]["seat"] != seat:
+                waiting = False
+                break
+            actions = [
+                a
+                for a in decision["actions"]
+                if a["seat"] == seat
+                and a["concrete"]
+                and _key(a["type"], a["seat"], a["params"]) not in refused
+            ]
+            if not actions:
+                stuck = f"no action to take ({decision['waiting_for']['reason']})"
+                break
+            index = policy(Decision(game_store.get(game_id), seat, actions), rng)
+            pick = actions[index]
+            params = dict(pick["params"])
+            if pick["placement"]:
+                params["positions"] = pick["placement"]["default"]
+            keys = {_key(a["type"], a["seat"], a["params"]) for a in decision["actions"]}
+            entry = await _do(
+                session, game_id, AgentActionIn(type=pick["type"], seat=seat, params=params), keys
+            )
+            if entry["ok"]:
+                refused.clear()
+            else:
+                refused.add(_key(pick["type"], seat, pick["params"]))
+            played.append(
+                {
+                    "label": pick["label"],
+                    "type": pick["type"],
+                    "state": entry["state"],
+                    "ok": entry["ok"],
+                    "result": entry["result"],
+                    "error": entry["error"],
+                }
+            )
+        game = game_store.get(game_id).game
+    return {"played": played, "waiting": waiting, "stuck": stuck, "game": g._game_out(game)}
 
 
 @router.get("/{game_id}/agent/log")

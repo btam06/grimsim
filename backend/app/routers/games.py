@@ -366,6 +366,8 @@ def _game_out(game: Game) -> GameOut:
         phase=game.phase,
         seed=game.rng_seed,
         ml=game.ml,
+        ai_seat=game.ai_seat,
+        ai_policy=game.ai_policy,
         players=[_player_out(p) for p in game.players],
         terrain_layout_id=game.layout.id if game.layout else None,
         terrain_layout_name=game.layout.name if game.layout else None,

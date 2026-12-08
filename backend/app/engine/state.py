@@ -258,6 +258,11 @@ class Game(State):
     # Made for machine learning (e.g. by scripts/spread_games.py), not to be
     # played by people - the games list marks it.
     ml: bool = False
+    # A seat played by the app (see app/engine/opponents.py): which, and the
+    # policy playing it (an id from opponents.available) - None: people play
+    # both seats.
+    ai_seat: int | None = None
+    ai_policy: str | None = None
     # The last id given to one of its records (see next_id).
     record_ids: int = 0
 

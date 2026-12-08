@@ -93,6 +93,7 @@ import ChargePanel from './ChargePanel'
 import DeploymentPanel from './DeploymentPanel'
 import AbilityActionsPanel from './AbilityActionsPanel'
 import AgentDebugPanel from './AgentDebugPanel'
+import OpponentPanel from './OpponentPanel'
 import PreBattlePanel from './PreBattlePanel'
 import ReactiveMovePanel from './ReactiveMovePanel'
 import SurgePanel from './SurgePanel'
@@ -1772,6 +1773,7 @@ function GameView({ gameId, onBack }) {
         {game.players.map((p) => p.user_name).join(' vs ')}
       </h2>
       {error && <p className="error">{error}</p>}
+      <OpponentPanel game={game} onGame={setGame} onError={setError} />
 
       {game.status === 'setup' && (
         <button type="button" onClick={() => act(() => startGame(game.id))}>

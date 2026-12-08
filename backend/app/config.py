@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     # Where the ML runs' diagnose files are (ml/diagnose.py's --out), for
     # the ML page (see app/routers/ml.py).
     ml_data_dir: str = "ml/data"
+    # Where the ML runs' checkpoints are (ml/runs/<run>/model.pt), for
+    # playing against them (see app/engine/opponents.py). The ml package is
+    # imported from the folder above it.
+    ml_runs_dir: str = "ml/runs"
     # How long a game no request uses stays in memory, in minutes (see
     # app/engine/store.py).
     idle_minutes: float = 10

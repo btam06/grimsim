@@ -481,6 +481,13 @@ export const applyAgentAction = (id, action) =>
 export const randomAgentAction = (id) =>
   request(`/games/${id}/agent/random`, { method: 'POST' })
 export const getAgentLog = (id) => request(`/games/${id}/agent/log?limit=200`)
+// Playing against the app (see app/engine/opponents.py): what can play a
+// seat, which seat a game's app plays and with what (seat null: neither),
+// and its next moves while the game's waiting on it (quiet: it's polled).
+export const listOpponents = () => request('/ml/opponents')
+export const setGameAi = (id, seat, policy) =>
+  request(`/games/${id}/ai`, { method: 'PUT', body: JSON.stringify({ seat, policy }) })
+export const playAi = (id) => request(`/games/${id}/ai/play`, { method: 'POST' }, { quiet: true })
 
 // The ML runs' diagnose files (ml/diagnose.py), newest first, and one summed up.
 export const listDiagnoses = () => request('/ml/diagnoses')

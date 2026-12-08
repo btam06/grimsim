@@ -851,6 +851,13 @@ class GameMlIn(BaseModel):
     ml: bool
 
 
+class GameAiIn(BaseModel):
+    # The seat the app plays, and the policy playing it (see
+    # app/engine/opponents.py) - seat None: people play both seats.
+    seat: Literal[1, 2] | None = None
+    policy: str | None = None
+
+
 class GameSecondaryOut(BaseModel):
     id: int
     secondary_mission_id: int
@@ -989,6 +996,9 @@ class GameOut(BaseModel):
     seed: int
     # Made for machine learning, not to be played by people.
     ml: bool = False
+    # The seat the app plays, and with what (see app/engine/opponents.py).
+    ai_seat: int | None = None
+    ai_policy: str | None = None
     players: list[GamePlayerOut]
     # Its terrain (see GET /terrain-layouts/{id}), if one fits the players'
     # dispositions.

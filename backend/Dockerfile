@@ -6,6 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# PyTorch's CPU build, to play against trained models (see
+# app/engine/opponents.py; the ml package and its runs are mounted).
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 
 COPY app ./app
 

@@ -361,3 +361,39 @@ async def test_an_end_of_phase_declaration_then_the_phase_ends(
     assert "advance" in decision["counts"] and "end_phase" not in decision["counts"]
     decision = await apply("advance", 2)
     assert decision["state"] == "round 1, seat 2's charge"
+
+
+async def test_the_app_plays_its_seat(client: AsyncClient, session, tmp_path, monkeypatch):
+    # A seat the app plays (see app/engine/opponents.py): it takes that seat's
+    # decisions while the game's waiting on it, and stops at the other's.
+    monkeypatch.setattr("app.services.dice.new_seed", lambda: 40)
+    armed = {"weapon_range": 24, "melee": True}
+    units = {1: [("A", 5, armed)], 2: [("D", 5, armed)]}
+    game, _ = await _battle(client, session, tmp_path, units=units)
+    opponents = (await client.get("/ml/opponents")).json()
+    assert {"scripted", "random"} <= {o["id"] for o in opponents}
+
+    response = await client.put(f"/games/{game['id']}/ai", json={"seat": 2, "policy": "nope"})
+    assert response.status_code == 400
+    response = await client.put(f"/games/{game['id']}/ai", json={"seat": 2, "policy": "scripted"})
+    assert response.status_code == 200, response.text
+    assert (response.json()["ai_seat"], response.json()["ai_policy"]) == (2, "scripted")
+
+    # Seat 2's movement phase: it plays until it's seat 1's decision.
+    played = []
+    for _ in range(20):
+        result = (await client.post(f"/games/{game['id']}/ai/play")).json()
+        played += result["played"]
+        if not result["waiting"]:
+            break
+    assert played and all(p["ok"] or p["error"] for p in played)
+    assert result["stuck"] is None
+    decision = await _decision(client, game["id"])
+    assert decision["waiting_for"]["seat"] == 1 or decision["state"].startswith("finished")
+    # Nothing to do on the other seat's decision.
+    result = (await client.post(f"/games/{game['id']}/ai/play")).json()
+    assert result["played"] == [] and not result["waiting"]
+
+    # Off again: it plays nothing.
+    response = await client.put(f"/games/{game['id']}/ai", json={"seat": None})
+    assert response.json()["ai_seat"] is None

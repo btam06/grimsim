@@ -4,8 +4,10 @@ import {
   listDetachments,
   listDispositions,
   listLists,
+  listOpponents,
   listSecondaryMissions,
   listUsers,
+  setGameAi,
 } from '../api'
 import Field from './Field'
 import MultiSelect from './MultiSelect'
@@ -26,6 +28,10 @@ function NewGamePage({ onCreated, onCancel }) {
   const [secondaries, setSecondaries] = useState([])
   const [players, setPlayers] = useState([EMPTY_PLAYER, EMPTY_PLAYER])
   const [attackerSeat, setAttackerSeat] = useState(1)
+  // A seat the app plays ('' - people play both), and with what.
+  const [opponents, setOpponents] = useState([])
+  const [aiSeat, setAiSeat] = useState('')
+  const [aiPolicy, setAiPolicy] = useState('')
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -34,6 +40,12 @@ function NewGamePage({ onCreated, onCancel }) {
     listDetachments().then(setDetachments).catch((err) => setError(err.message))
     listDispositions().then(setDispositions).catch((err) => setError(err.message))
     listSecondaryMissions().then(setSecondaries).catch((err) => setError(err.message))
+    listOpponents()
+      .then((found) => {
+        setOpponents(found)
+        setAiPolicy(found[0]?.id ?? '')
+      })
+      .catch((err) => setError(err.message))
   }, [])
 
   const update = (index, changes) =>
@@ -79,7 +91,7 @@ function NewGamePage({ onCreated, onCancel }) {
         // Who goes first is rolled off once everything is set up.
         attacker_seat: Number(attackerSeat),
       })
-      onCreated(game)
+      onCreated(aiSeat ? await setGameAi(game.id, Number(aiSeat), aiPolicy) : game)
     } catch (err) {
       setError(err.message)
     }
@@ -146,6 +158,18 @@ function NewGamePage({ onCreated, onCancel }) {
         <Field label="Attacker">
           <Select options={seatOptions} value={String(attackerSeat)} onChange={setAttackerSeat} />
         </Field>
+        <Field label="Played by the app">
+          <Select
+            options={[{ id: '', name: 'No one (people play both seats)' }, ...seatOptions]}
+            value={aiSeat}
+            onChange={setAiSeat}
+          />
+        </Field>
+        {aiSeat && (
+          <Field label="Opponent">
+            <Select options={opponents} value={aiPolicy} onChange={setAiPolicy} />
+          </Field>
+        )}
         <button type="submit">Create Game</button>
         <button type="button" onClick={onCancel}>
           Cancel

@@ -122,6 +122,14 @@ def summarize(rows: list[dict], names: dict[int, str]) -> dict:
     }
 
 
+@router.get("/opponents")
+async def list_opponents():
+    # What the app can play a seat with (see app/engine/opponents.py).
+    from app.engine import opponents
+
+    return opponents.available()
+
+
 @router.get("/diagnoses")
 async def list_diagnoses() -> list[dict]:
     out = []
