@@ -1,5 +1,7 @@
 import json
+import os
 
+import pytest
 from httpx import AsyncClient
 
 from app.engine.state import GameSecuredObjective
@@ -25,6 +27,11 @@ from tests.test_space_marine_detachments import _keyword, _stratagem
 # (x 7-13, y 8-12).
 
 DETACHMENTS = "app/data/factions/chaos_knights/detachments.json"
+
+# (The rules' texts come from the local data, which isn't committed.)
+pytestmark = pytest.mark.skipif(
+    not os.path.exists(DETACHMENTS), reason="no local Chaos Knights data"
+)
 
 
 def _text(rule_name: str) -> str:

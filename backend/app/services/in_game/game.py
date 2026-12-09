@@ -37,6 +37,7 @@ from app.services.in_game import battle_formations as battle_formations_service
 from app.services.in_game import battle_shock as battle_shock_service
 from app.services.in_game import battle_round as battle_round_service
 from app.services.in_game import coherency as coherency_service
+from app.services.in_game import command_points
 from app.services.in_game import command_phase as command_phase_service
 from app.services.in_game import deployment as deployment_service
 from app.services.in_game import duty_in_death as duty_in_death_service
@@ -330,8 +331,11 @@ async def _begin_command_phase(session: AsyncSession, game: Game) -> None:
         player.cp += 1
     # Abilities that gain the player whose turn it is CP then, while a model
     # with one is on the battlefield (e.g. Grand Strategist).
-    player_at(game, game.turn_seat).cp += battle_round_service.command_start_cp(
-        game, game.turn_seat
+    # (Not Core CP: within the battle round's cap - see command_points.)
+    command_points.gain(
+        game,
+        player_at(game, game.turn_seat),
+        battle_round_service.command_start_cp(game, game.turn_seat),
     )
     drawn = await _draw_tactical(session, game, player_at(game, game.turn_seat))
     mission_state_service.cards_drawn(game, game.turn_seat, drawn)
@@ -361,7 +365,7 @@ async def _begin_battle_round(session: AsyncSession, game: Game) -> None:
     # decision; otherwise straight to its command phase.
     game.turn_seat = game.first_seat
     for seat, cp in battle_round_service.warlord_cp(game).items():
-        player_at(game, seat).cp += cp
+        command_points.gain(game, player_at(game, seat), cp)
     if battle_round_service.needs_decisions(game, game.battle_round):
         game.phase = START_OF_ROUND
     else:
@@ -989,7 +993,7 @@ async def use_stratagem(
         )
     # The unit it targeted (its target, or one it's used on - e.g. Rapid
     # Ingress): abilities that gain CP then (e.g. Broad Spectrum Data-tether).
-    _stratagem_targeted(player, target_unit or targeted_unit)
+    _stratagem_targeted(game, player, target_unit or targeted_unit)
     if target is not None:
         # Discard the target and draw one new card in its place.
         target.status = "discarded"
@@ -1049,7 +1053,7 @@ def spend_stratagem(
     return use
 
 
-def _stratagem_targeted(player: GamePlayer, unit: Unit | None) -> None:
+def _stratagem_targeted(game: Game, player: GamePlayer, unit: Unit | None) -> None:
     # A Stratagem targeted the player's unit: its abilities that gain CP on a
     # roll then roll (datasheet_abilities STRATAGEM_TARGET_CP).
     from app.seeds import datasheet_abilities
@@ -1061,7 +1065,7 @@ def _stratagem_targeted(player: GamePlayer, unit: Unit | None) -> None:
     # data-tether.)
     for name in sorted(_ability_names(unit) & set(config)):
         if dice.randint(1, 6) >= config[name]:
-            player.cp += 1
+            command_points.gain(game, player)
 
 
 def achieve_secondary(game: Game, card: GameSecondary, points: int | None = None) -> None:
@@ -1117,7 +1121,8 @@ def discard_secondary(game: Game, card: GameSecondary) -> None:
     if game.turn_seat != card.player.seat or game.phase != PHASES[-1]:
         raise _bad_request("secondaries are discarded at the end of their holder's turn")
     card.status = "discarded"
-    card.player.cp += DISCARD_CP
+    # (Within the battle round's cap, like any CP but Core CP.)
+    command_points.gain(game, card.player, DISCARD_CP)
 
 
 def _over_cap(player: GamePlayer, kind: str, what: str) -> None:

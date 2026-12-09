@@ -124,6 +124,10 @@ class TerrainLayout(Base):
     # piece of the kit it uses goes. A pairing can have several; a game is
     # given one of them.
     __tablename__ = "terrain_layouts"
+    # A replaced layout is a new row (see app/seeds/terrain_layouts.py), and a
+    # game keeps the one it was given by its id - so ids are never reused
+    # (Postgres's never are; SQLite's would be without this).
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))

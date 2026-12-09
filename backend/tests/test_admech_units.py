@@ -147,10 +147,13 @@ async def test_broad_spectrum_data_tether(client: AsyncClient, session, tmp_path
     p = deployment.find_unit(game, named["P"]["unit_id"])
     cp = player.cp
     monkeypatch.setattr("app.services.dice.randint", lambda a, b: 4)
-    game_service._stratagem_targeted(player, p)
+    game_service._stratagem_targeted(game, player, p)
     assert player.cp == cp
     monkeypatch.setattr("app.services.dice.randint", lambda a, b: 5)
-    game_service._stratagem_targeted(player, p)
+    game_service._stratagem_targeted(game, player, p)
+    assert player.cp == cp + 1
+    # That's the battle round's 1CP besides Core CP: no more.
+    game_service._stratagem_targeted(game, player, p)
     assert player.cp == cp + 1
 
 

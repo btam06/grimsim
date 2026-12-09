@@ -165,3 +165,17 @@ def test_diagnose_rows_make_evaluates_result():
     assert [g.outcome for g in summary.games] == ["win", "loss", "draw", "unfinished"]
     assert summary.win_rate == 0.5
     assert summary.vp_difference == (10 - 10 + 0 + 10) / 4
+
+
+def test_an_exported_model_scores_as_the_pytorch_one(tmp_path):
+    # The app plays exported models with numpy (backend/app/engine/trained.py):
+    # it must be the same network, layer for layer.
+    from app.engine.trained import TrainedPolicy
+    from ml.export import export, max_difference
+
+    torch.manual_seed(0)
+    policy = model.Policy(hidden=32, layers=2, heads=4)
+    model.save(policy, tmp_path / "model.pt")
+    out = export(tmp_path / "model.pt")
+    assert out == tmp_path / "model.npz"
+    assert max_difference(policy.eval(), TrainedPolicy(out), samples=50) < 1e-4

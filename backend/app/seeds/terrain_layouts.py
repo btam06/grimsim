@@ -100,13 +100,89 @@ def objectives(entry: dict, areas: list[TerrainArea]) -> list[TerrainObjective]:
     return found
 
 
+def _same_points(found: list, entry: list) -> bool:
+    return [(round(x, 4), round(y, 4)) for x, y in found] == [
+        (round(x, 4), round(y, 4)) for x, y in entry
+    ]
+
+
+def _update_area_shape(shape: TerrainAreaShape, entry: dict) -> None:
+    # Brings a seeded shape in line with the file's, if it's changed.
+    new = area_shape(entry)
+    if (shape.count, shape.width, shape.height) != (new.count, new.width, new.height):
+        shape.count, shape.width, shape.height = new.count, new.width, new.height
+    if not _same_points([(p.x, p.y) for p in shape.points], [(p.x, p.y) for p in new.points]):
+        shape.points = [TerrainAreaShapePoint(x=p.x, y=p.y) for p in new.points]
+
+
+def _update_feature_shape(shape: TerrainFeatureShape, entry: dict) -> None:
+    new = feature_shape(entry)
+    if (shape.kind, shape.count) != (new.kind, new.count):
+        shape.kind, shape.count = new.kind, new.count
+    key = lambda parts: [tuple(round(v, 4) for v in (p.x, p.y, p.width, p.height)) for p in parts]
+    if key(shape.parts) != key(new.parts):
+        shape.parts = [
+            TerrainFeatureShapePart(x=p.x, y=p.y, width=p.width, height=p.height) for p in new.parts
+        ]
+
+
+def _update_deployment(found: TerrainDeployment, entry: dict) -> None:
+    new = deployment(entry)
+    if any(not _same_points(found.zone(side), new.zone(side)) for side in DEPLOYMENT_SIDES):
+        found.points = [TerrainDeploymentPoint(side=p.side, x=p.x, y=p.y) for p in new.points]
+
+
+def _placed(p) -> tuple:
+    return (p["shape"], round(p["x"], 4), round(p["y"], 4),
+            round(p.get("rotation", 0), 4), bool(p.get("mirrored", False)))
+
+
+def _signature(entry: dict) -> tuple:
+    # What a layout is, to tell whether the file's has changed.
+    return (
+        entry["attacker_disposition"],
+        entry["defender_disposition"],
+        entry.get("deployment"),
+        tuple(_placed(a) for a in entry.get("areas", [])),
+        tuple(_placed(f) for f in entry.get("features", [])),
+        tuple(
+            (o["kind"], round(o["x"], 4), round(o["y"], 4), tuple(sorted(o["areas"])))
+            for o in entry.get("objectives", [])
+        ),
+    )
+
+
+def _entry_of(layout: TerrainLayout) -> dict:
+    # A seeded layout as the file's entry for it would be.
+    def placed(p):
+        return {"shape": p.shape.name, "x": p.x, "y": p.y, "rotation": p.rotation,
+                "mirrored": p.mirrored}
+
+    index = {area.id: i for i, area in enumerate(layout.areas)}
+    return {
+        "attacker_disposition": layout.attacker_disposition.name,
+        "defender_disposition": layout.defender_disposition.name,
+        "deployment": layout.deployment.name if layout.deployment else None,
+        "areas": [placed(a) for a in layout.areas],
+        "features": [placed(f) for f in layout.features],
+        "objectives": [
+            {"kind": o.kind, "x": o.x, "y": o.y, "areas": [index[l.area_id] for l in o.area_links]}
+            for o in layout.objectives
+        ],
+    }
+
+
 async def seed(session: AsyncSession, path: Path | None = None) -> None:
-    # Adds any deployments, kit shapes and layouts not already present (by
-    # name); an existing layout only gains its deployment if it has none, and
-    # nothing else is changed. Deployments, shapes and dispositions are looked
-    # up by name, so this runs after dispositions.seed - an unknown one is an
-    # error, not skipped, as is a layout using more of a shape than the kit
-    # has.
+    # Brings the database in line with the file (import scripts write it -
+    # see app/services/layouts/): deployments and kit shapes are added or
+    # updated by name; a layout is added, or - if the file's differs -
+    # replaced by a new one (a game already using the old one keeps its copy:
+    # see engine/loader.py's reload); layouts no longer in the file are
+    # removed, and then kit shapes it no longer has that nothing uses.
+    # Deployments, shapes and dispositions are looked up by name, so this
+    # runs after dispositions.seed - an unknown one is an error, as is a
+    # layout using more of a shape than the kit has. Nothing changes without
+    # a file.
     data = load(path)
     if not any(data.values()):
         return
@@ -116,12 +192,16 @@ async def seed(session: AsyncSession, path: Path | None = None) -> None:
         if entry["name"] not in deployments:
             deployments[entry["name"]] = deployment(entry)
             session.add(deployments[entry["name"]])
+        else:
+            _update_deployment(deployments[entry["name"]], entry)
 
     area_shapes = {s.name: s for s in (await session.execute(select(TerrainAreaShape))).scalars()}
     for entry in data["area_shapes"]:
         if entry["name"] not in area_shapes:
             area_shapes[entry["name"]] = area_shape(entry)
             session.add(area_shapes[entry["name"]])
+        else:
+            _update_area_shape(area_shapes[entry["name"]], entry)
     feature_shapes = {
         s.name: s for s in (await session.execute(select(TerrainFeatureShape))).scalars()
     }
@@ -129,6 +209,8 @@ async def seed(session: AsyncSession, path: Path | None = None) -> None:
         if entry["name"] not in feature_shapes:
             feature_shapes[entry["name"]] = feature_shape(entry)
             session.add(feature_shapes[entry["name"]])
+        else:
+            _update_feature_shape(feature_shapes[entry["name"]], entry)
 
     dispositions = await get_dispositions_by_name(session)
     existing = {
@@ -147,14 +229,6 @@ async def seed(session: AsyncSession, path: Path | None = None) -> None:
             if entry.get("deployment")
             else None
         )
-        if name in existing:
-            # Its deployment and objectives, if added since it was seeded.
-            layout = existing[name]
-            if layout_deployment is not None and layout.deployment is None:
-                layout.deployment = layout_deployment
-            if entry.get("objectives") and not layout.objectives:
-                layout.objectives = objectives(entry, list(layout.areas))
-            continue
         areas = [
             TerrainArea(
                 shape=lookup(area_shapes, a["shape"], "area shape", name),
@@ -196,6 +270,28 @@ async def seed(session: AsyncSession, path: Path | None = None) -> None:
         layout.features = features
         layout.deployment = layout_deployment
         layout.objectives = objectives(entry, areas)
+        old = existing.get(name)
+        if old is not None:
+            if _signature(_entry_of(old)) == _signature(entry):
+                continue  # unchanged (what was just made is never added)
+            await session.delete(old)
+            await session.flush()
         session.add(layout)
         existing[name] = layout
+
+    if data["layouts"]:
+        names = {entry["name"] for entry in data["layouts"]}
+        for name, layout in list(existing.items()):
+            if name not in names:
+                await session.delete(layout)
+        await session.flush()
+        for model, key, placed in (
+            (TerrainAreaShape, "area_shapes", TerrainArea),
+            (TerrainFeatureShape, "feature_shapes", TerrainFeature),
+        ):
+            keep = {entry["name"] for entry in data[key]}
+            used = set((await session.execute(select(placed.shape_id))).scalars())
+            for shape in (await session.execute(select(model))).scalars().all():
+                if shape.name not in keep and shape.id not in used:
+                    await session.delete(shape)
     await session.commit()

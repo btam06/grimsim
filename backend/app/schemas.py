@@ -924,6 +924,9 @@ class GamePlayerOut(BaseModel):
     primary_automatic: bool = False
     primary_manual: str | None = None
     cp: int
+    # How much more CP it can gain this battle round, besides Core CP (see
+    # app/services/in_game/command_points.py).
+    cp_room: int = 1
     vp: int
     # Acts of Faith (an ADEPTA SORORITAS army): whether the player has the
     # army rule, their Miracle dice pool (each dice's value), and their units

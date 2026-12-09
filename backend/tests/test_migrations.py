@@ -119,3 +119,67 @@ async def test_core_stratagems_follow_the_core_rules(session: AsyncSession, monk
     }
     assert "Go to Ground" not in names and "Grenade" not in names
     assert (names["Explosives"].description, names["Heroic Intervention"].cp) == ("8 inches", 1)
+
+
+async def test_admech_faction_pack_1_5(session: AsyncSession):
+    # Stealth Optimisation seeded granting Stealth goes (the seed adds it
+    # back, granting the Stealth Optimisation ability); Necromechanic's
+    # points go from 20 to 40.
+    from app.models import (
+        DatasheetAbility, Detachment, DetachmentRule, DetachmentRuleDatasheetAbility, Enhancement,
+        Faction,
+    )
+
+    faction = Faction(name="Adeptus Mechanicus")
+    session.add(faction)
+    await session.flush()
+    hunters = Detachment(name="Skitarii Hunter Cohort", faction_id=faction.id, dp=2)
+    cybernetica = Detachment(name="Cohort Cybernetica", faction_id=faction.id, dp=1)
+    stealth = DatasheetAbility(name="Stealth")
+    session.add_all([hunters, cybernetica, stealth])
+    await session.flush()
+    rule = DetachmentRule(detachment_id=hunters.id, name="Stealth Optimisation")
+    rule.datasheet_ability_grants = [DetachmentRuleDatasheetAbility(datasheet_ability=stealth)]
+    enhancement = Enhancement(
+        name="Necromechanic", points=20, kind="enhancement", detachment_id=cybernetica.id
+    )
+    session.add_all([rule, enhancement])
+    await session.commit()
+    enhancement_id = enhancement.id
+
+    await run_all(session)
+    await run_all(session)
+
+    session.expire_all()
+    names = (await session.execute(select(DetachmentRule.name))).scalars().all()
+    assert "Stealth Optimisation" not in names
+    points = await session.scalar(select(Enhancement.points).where(Enhancement.id == enhancement_id))
+    assert points == 40
+
+
+async def test_event_companion_1_4_rewrites_determined_acquisition(
+    session: AsyncSession, monkeypatch
+):
+    from app.models import PrimaryMission
+    from app.seeds import missions
+
+    monkeypatch.setattr(
+        missions, "load",
+        lambda path=None: {"primaries": [{"name": "Determined Acquisition", "description": "New"}]},
+    )
+    take, disrupt = Disposition(name="Take and Hold"), Disposition(name="Disruption")
+    session.add_all([take, disrupt])
+    await session.flush()
+    session.add(PrimaryMission(
+        name="Determined Acquisition", description="Old",
+        player_disposition_id=take.id, opponent_disposition_id=disrupt.id,
+    ))
+    await session.commit()
+
+    await run_all(session)
+
+    session.expire_all()
+    text = await session.scalar(
+        select(PrimaryMission.description).where(PrimaryMission.name == "Determined Acquisition")
+    )
+    assert text == "New"

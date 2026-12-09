@@ -1,13 +1,21 @@
-# The Munitorum Field Manual (https://mfm.warhammer-community.com): GW's
+# The Munitorum Field Manual (https://40k-rules.warhammer-community.com -
+# it was https://mfm.warhammer-community.com, which redirects there): GW's
 # points values for every faction, as a web app - an index page linking a
-# page per faction (/en/<slug>). Each page is server-rendered by Next.js,
+# page per faction (/en/<slug>; the index also links core-rules and
+# update-log, which have no units). Each page is server-rendered by Next.js,
 # and its content is in the page's React Server Components payload (the
 # `self.__next_f.push([1, "..."])` scripts): rows of `<id>:<json>`, where an
 # element is ["$", tag, key, props] and "$L<id>" / "$<id>" point at another
 # row. Unit names and their points are in rows of their own, so the payload
 # is resolved into one tree first, then read by the markup's classes.
 #
-# A unit's entry: a header (its name, uppercase), then sections - each a
+# A page can hold more than one payload (each push its own stream, with its
+# own row ids - the same id meaning different rows in each): a push that
+# starts with a row already seen starts a new one, and each is resolved on
+# its own.
+#
+# A unit's entry: a header (its name, uppercase - and, if its points changed
+# in this version, a ▲ or ▼ after it), then sections - each a
 # heading and a list of "<label> ... <n> pts" lines:
 #   "YOUR UNIT COSTS" / "YOUR 1ST TO 2ND UNITS COST" / "YOUR 3RD + UNIT COSTS"
 #       ("N model(s)" lines: the cost at that starting strength, for that
@@ -26,7 +34,7 @@ import re
 import urllib.request
 from dataclasses import asdict, dataclass, field
 
-BASE = "https://mfm.warhammer-community.com"
+BASE = "https://40k-rules.warhammer-community.com"
 LOCALE = "en"
 # (A browser-like agent: the site serves the same page either way, but some
 # CDNs turn away a bare urllib one.)
@@ -60,6 +68,8 @@ class UnitEntry:
     name: str
     costs: list[UnitCost] = field(default_factory=list)
     wargear: list[WargearCost] = field(default_factory=list)
+    # "▲" or "▼" if its points went up or down in this version.
+    change: str | None = None
 
 
 @dataclass
@@ -93,19 +103,14 @@ def faction_slugs(index_html: str, locale: str = LOCALE) -> list[str]:
 # --- the RSC payload ---------------------------------------------------------
 
 
-def payload_rows(page_html: str) -> dict[str, object]:
-    # The payload's rows, by id: each JSON (rows that aren't - module
+_ROW = re.compile(r"(?m)^([0-9a-f]+):(.*)$")
+
+
+def _rows_of(stream: str) -> dict[str, object]:
+    # A stream's rows, by id: each JSON (rows that aren't - module
     # references, text chunks - are left out).
-    stream = ""
-    for chunk in re.findall(r"self\.__next_f\.push\((\[.*?\])\)</script>", page_html, flags=re.S):
-        try:
-            entry = json.loads(chunk)
-        except json.JSONDecodeError:
-            continue
-        if len(entry) > 1 and isinstance(entry[1], str):
-            stream += entry[1]
     rows: dict[str, object] = {}
-    for match in re.finditer(r"(?m)^([0-9a-f]+):(.*)$", stream):
+    for match in _ROW.finditer(stream):
         body = match.group(2)
         if body[:1] not in ("[", "{", '"'):
             continue
@@ -114,6 +119,32 @@ def payload_rows(page_html: str) -> dict[str, object]:
         except json.JSONDecodeError:
             continue
     return rows
+
+
+def payloads(page_html: str) -> list[dict[str, object]]:
+    # Each of the page's payloads' rows (see the top).
+    streams: list[str] = []
+    seen: set[str] = set()
+    for chunk in re.findall(r"self\.__next_f\.push\((\[.*?\])\)</script>", page_html, flags=re.S):
+        try:
+            entry = json.loads(chunk)
+        except json.JSONDecodeError:
+            continue
+        if len(entry) < 2 or not isinstance(entry[1], str):
+            continue
+        first = re.match(r"([0-9a-f]+):", entry[1])
+        if not streams or (first and first.group(1) in seen):
+            streams.append("")
+            seen = set()
+        streams[-1] += entry[1]
+        seen.update(m.group(1) for m in _ROW.finditer(entry[1]))
+    return [_rows_of(stream) for stream in streams]
+
+
+def payload_rows(page_html: str) -> dict[str, object]:
+    # The first payload's rows.
+    found = payloads(page_html)
+    return found[0] if found else {}
 
 
 @dataclass
@@ -175,7 +206,8 @@ def walk(value):
 
 # --- a faction page ----------------------------------------------------------
 
-_POINTS = re.compile(r"^(\d[\d,]*)\s*pts$", re.I)
+# (After a ▲/▼ and the change, if it changed: "▲ (+10) 65 pts".)
+_POINTS = re.compile(r"^(?:[▲▼]\s*\([+-]?\d+\)\s*)?(\d[\d,]*)\s*pts$", re.I)
 _MODELS = re.compile(r"^(\d+)\s+models?$", re.I)
 _PART = re.compile(r"^(\d+)\s+(\D.*)$")
 _EXTRA = re.compile(r"^\+\s*(\d+)\s+(\D.*)$")
@@ -183,12 +215,33 @@ _FROM_COPY = re.compile(r"(\d+)(?:ST|ND|RD|TH)\s*\+", re.I)
 _VERSION = re.compile(r"^v\d+(?:\.\d+)*$")
 
 
+def _header(node: Node) -> Node | None:
+    # A unit entry's header: its first child, the name in large (the header
+    # itself, or a span in it - one with a ▲/▼ after the name).
+    first = next((c for c in node.children if isinstance(c, Node)), None)
+    if first is None:
+        return None
+    if "text-xl" in first.cls:
+        return first
+    if any(isinstance(c, Node) and "text-xl" in c.cls for c in first.children):
+        return first
+    return None
+
+
 def _is_unit(node: Node) -> bool:
     # A unit's entry: a card whose first child is its name's header.
     if node.tag != "div" or "print:break-inside-avoid-page" not in node.cls:
         return False
-    first = next((c for c in node.children if isinstance(c, Node)), None)
-    return first is not None and "bg-slate-500" in first.cls and "text-xl" in first.cls
+    return _header(node) is not None
+
+
+def _name_and_change(header: Node) -> tuple[str, str | None]:
+    spans = [c for c in header.children if isinstance(c, Node)]
+    name = next((c for c in spans if "text-xl" in c.cls), None)
+    if name is None:
+        return header.text(), None
+    change = next((c.text() for c in spans if c is not name and c.text() in ("▲", "▼")), None)
+    return name.text(), change
 
 
 def _sections(unit: Node):
@@ -242,8 +295,8 @@ def from_copy(heading: str) -> int:
 
 
 def parse_unit(unit: Node, unparsed: list[str]) -> UnitEntry:
-    header = next(c for c in unit.children if isinstance(c, Node))
-    entry = UnitEntry(name=clean(header.text()))
+    name, change = _name_and_change(_header(unit))
+    entry = UnitEntry(name=clean(name), change=change)
     for heading, lines in _sections(unit):
         upper = heading.upper()
         if "COST" in upper:
@@ -279,22 +332,25 @@ def parse_unit(unit: Node, unparsed: list[str]) -> UnitEntry:
 
 
 def parse_faction(slug: str, page_html: str) -> FactionPage:
-    rows = payload_rows(page_html)
     units: dict[str, UnitEntry] = {}
     unparsed: list[str] = []
     title, version = slug, None
-    # (The same card is reachable from more than one row: kept by its key.)
-    for row in rows.values():
-        tree = resolve(row, rows)
-        for node in walk(tree):
-            if node.tag == "h1" and title == slug:
-                title = node.text() or slug
-            if version is None and _VERSION.match(node.text()) and not node.children[1:]:
-                version = node.text()
-            if _is_unit(node):
-                key = node.key or text_of(node.children[:1])
-                if key not in units:
-                    units[key] = parse_unit(node, unparsed)
+    # (The same card is reachable from more than one row, and can be in more
+    # than one payload: kept by its key.)
+    for rows in payloads(page_html):
+        for row in rows.values():
+            tree = resolve(row, rows)
+            for node in walk(tree):
+                if node.tag == "h1" and title == slug:
+                    title = node.text() or slug
+                if version is None and _VERSION.match(node.text()) and not node.children[1:]:
+                    version = node.text()
+                if _is_unit(node):
+                    key = node.key or text_of(node.children[:1])
+                    if key not in units:
+                        units[key] = parse_unit(node, unparsed)
+    # (Detachments' cards look like units' - with no costs.)
+    units = {k: u for k, u in units.items() if u.costs or u.wargear}
     return FactionPage(slug=slug, title=title, version=version,
                        units=list(units.values()), unparsed=unparsed)
 

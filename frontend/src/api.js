@@ -59,6 +59,8 @@ export const listStratagems = () => request('/stratagems')
 // Positions worth asking about for a unit as the 'attacker' or 'defender'
 // (e.g. within 6" of a friendly ADEPTUS MECHANICUS BATTLELINE unit).
 export const getTerrainLayout = (id) => request(`/terrain-layouts/${id}`)
+// A game's layout, from its own catalog (as it was when the game was made).
+export const getGameTerrainLayout = (gameId) => request(`/games/${gameId}/terrain-layout`)
 export const listGrantedAbilities = (unitId) =>
   request(`/combat/granted-abilities?unit_id=${unitId}`)
 export const listRelevantPositions = (unitId, side) =>

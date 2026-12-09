@@ -80,7 +80,7 @@ import {
   rerollCharge,
   rollCharge,
   skipConsolidation,
-  getTerrainLayout,
+  getGameTerrainLayout,
   listStratagemTargets,
   listUsableStratagems,
   scorePrimary,
@@ -300,7 +300,13 @@ function PlayerCard({ game, player, onAction }) {
         {player.secondary_mode === 'fixed' ? 'Fixed' : 'Tactical'} secondaries
       </p>
       <p className="game-totals">
-        <strong>{player.cp}</strong> CP · <strong>{player.vp}</strong> VP
+        <strong>{player.cp}</strong> CP
+        {game.status === 'in_progress' && player.cp_room === 0 && (
+          <span className="hint" title="Besides the 1CP each Command phase, a player can gain at most 1CP a battle round">
+            {' '}(no more CP this round)
+          </span>
+        )}{' '}
+        · <strong>{player.vp}</strong> VP
         {player.acts_of_faith && (
           <>
             {' · '}
@@ -1256,7 +1262,7 @@ function GameView({ gameId, onBack }) {
       return
     }
     let cancelled = false
-    getTerrainLayout(layoutId)
+    getGameTerrainLayout(game.id)
       .then((l) => !cancelled && setLayout(l))
       .catch((err) => setError(err.message))
     return () => {

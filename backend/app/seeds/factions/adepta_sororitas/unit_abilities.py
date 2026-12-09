@@ -574,7 +574,10 @@ def fiery_conviction(game: Game, unit: Unit, discard: int | None) -> bool:
         model = _models_with(game, unit, FIERY_CONVICTION)[0]
         gained = dice.randint(1, 6) + dice.randint(1, 6) >= model.model.leadership
     if gained:
-        player.cp += 1
+        from app.services.in_game import command_points
+
+        # (Within the battle round's cap: no CP once it's been reached.)
+        gained = command_points.gain(game, player) > 0
     miracle_rules._record(game, player.seat, FIERY_CONVICTION, unit.id, removed, [])
     return gained
 

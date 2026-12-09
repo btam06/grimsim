@@ -64,6 +64,18 @@ setsid nohup env PYTHONPATH=backend:. ml/.venv/bin/python -m ml.watch ml/runs/<r
     $(cat ml/data/spread.txt) --games 100 --seed 20000 --processes 2 > ml/data/<run>-watch.out 2>&1 &
 ```
 
+## Playing it in the app
+
+The app plays trained models with numpy, not PyTorch (`backend/app/engine/trained.py`). It needs a run's checkpoint exported to `model.npz` beside it:
+
+```sh
+ml/.venv/bin/python -m ml.export ml/runs/<run>/model.pt
+```
+
+The export is refused if numpy doesn't score actions as the PyTorch model does.
+
+When an `ml.ppo` run finishes, it is published: its model is exported and copied to the server, where it goes live as an opponent with no restart (`ml/publish.py`; see `docs/deploy.md`). Without a `deploy.env` it's only exported. Pass `--no-publish` to skip this. A run stopped part-way isn't published. To publish one by hand, run `ml/.venv/bin/python -m ml.publish ml/runs/<run>`.
+
 ## How it works
 
 - **What the model sees** (`backend/app/engine/features.py`): game-wide numbers, one row per unit (yours first), and one row per legal action, each pointing at the units it involves. Attack options include their expected damage.

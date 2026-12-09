@@ -445,6 +445,10 @@ class GamePlayer(State):
     disposition_id: int | None = None
     primary_mission_id: int | None = None
     cp: int = 0
+    # CP it's gained this battle round other than the Command phase's (see
+    # app/services/in_game/command_points.py), and which round that was.
+    cp_gained: int = 0
+    cp_gained_round: int = 0
     # Its Miracle dice pool: each die's value (see
     # app/seeds/factions/adepta_sororitas/acts_of_faith.py).
     miracle_dice: list[int] = field(default_factory=list)

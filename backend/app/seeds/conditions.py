@@ -16,6 +16,7 @@ from app.combat_rules.conditions import (
     RANGED_WEAPON,
     ATTACKER_STATIONARY,
     TARGET_WITHIN_12,
+    TARGET_BEYOND_12,
     TARGET_IS_CLOSEST,
     TARGET_TITANIC_OR_TOWERING,
     TARGET_FORTIFICATION,
@@ -110,6 +111,11 @@ CORE_ENTRIES = [
         TARGET_WITHIN_12,
         "Target Within 12\"",
         "The target is within 12\" of the attacking unit. Applies at every step.",
+    ),
+    (
+        TARGET_BEYOND_12,
+        "Target Beyond 12\"",
+        "The target is more than 12\" from the attacking unit. Applies at every step.",
     ),
     (
         TARGET_IS_CLOSEST,

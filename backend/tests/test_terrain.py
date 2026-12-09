@@ -592,3 +592,77 @@ def test_local_layouts_place_the_kit_on_the_board(entry):
     for polygon in polygons:
         for x, y in polygon:
             assert -0.1 <= x <= 60.1 and -0.1 <= y <= 44.1, (entry["name"], x, y)
+
+
+async def test_a_game_keeps_its_layout_after_the_layouts_are_replaced(
+    client: AsyncClient, session, tmp_path
+):
+    # The game's layout comes from its own catalog: removing it from the
+    # database (e.g. when the layouts are replaced) doesn't lose it.
+    from app.models import TerrainLayout
+
+    ids, [layout] = await _seeded(client, session, tmp_path)
+    game = (await client.post("/games", json=_game_payload(ids, attacker=1))).json()
+    first = (await client.get(f"/games/{game['id']}/terrain-layout")).json()
+    assert first["name"] == "Test Layout" and len(first["areas"]) == 2
+    await session.delete(await session.get(TerrainLayout, layout["id"]))
+    await session.commit()
+    assert (await client.get(f"/terrain-layouts/{layout['id']}")).status_code == 404
+    again = (await client.get(f"/games/{game['id']}/terrain-layout")).json()
+    assert again == first
+
+
+async def test_layouts_gone_from_the_file_and_unused_shapes_go(client: AsyncClient, session, tmp_path):
+    # Seeding brings the database in line with the file: layouts no longer in
+    # it are removed, then shapes it no longer has once nothing uses them.
+    from sqlalchemy import select
+
+    from app.models import TerrainFeatureShape, TerrainLayout
+
+    await _seeded(client, session, tmp_path)
+    session.add(TerrainFeatureShape(name="Old wall", kind="ruin_wall", count=2))
+    await session.commit()
+    path = _layout_file(tmp_path, name="New Layout", features=[])
+    data = json.loads(path.read_text())
+    data["feature_shapes"] = []
+    path.write_text(json.dumps(data))
+
+    await terrain_seed.seed(session, path)
+
+    assert (await session.execute(select(TerrainLayout.name))).scalars().all() == ["New Layout"]
+    shapes = set((await session.execute(select(TerrainFeatureShape.name))).scalars())
+    # "Wall L" was only used by the removed layout; "Old wall" never was.
+    assert "Old wall" not in shapes and "Wall L" not in shapes
+
+
+async def test_a_changed_layout_is_replaced_and_games_keep_theirs(
+    client: AsyncClient, session, tmp_path
+):
+    ids, [layout] = await _seeded(client, session, tmp_path)
+    game = (await client.post("/games", json=_game_payload(ids, attacker=1))).json()
+    before = (await client.get(f"/games/{game['id']}/terrain-layout")).json()
+    moved = [{"shape": "Medium ruin", "x": 12, "y": 10, "rotation": 0},
+             {"shape": "Triangle", "x": 30, "y": 20, "rotation": 15, "mirrored": True}]
+    await terrain_seed.seed(session, _layout_file(tmp_path, areas=moved))
+    [again] = (await client.get("/terrain-layouts")).json()
+    assert again["id"] != layout["id"] and again["areas"][0]["x"] == 12
+    assert (await client.get(f"/games/{game['id']}/terrain-layout")).json() == before
+
+
+async def test_an_unchanged_layout_is_kept(client: AsyncClient, session, tmp_path):
+    _, [layout] = await _seeded(client, session, tmp_path)
+    await terrain_seed.seed(session, _layout_file(tmp_path))
+    [again] = (await client.get("/terrain-layouts")).json()
+    assert again["id"] == layout["id"]
+
+
+async def test_kit_shapes_are_updated(client: AsyncClient, session, tmp_path):
+    await _seeded(client, session, tmp_path)
+    path = _layout_file(tmp_path)
+    data = json.loads(path.read_text())
+    data["feature_shapes"][0]["parts"][1]["height"] = 5
+    data["area_shapes"][0]["count"] = 3
+    path.write_text(json.dumps(data))
+    await terrain_seed.seed(session, path)
+    [layout] = (await client.get("/terrain-layouts")).json()
+    assert sorted(p["height"] for p in layout["features"][0]["parts"]) == [0.5, 5]

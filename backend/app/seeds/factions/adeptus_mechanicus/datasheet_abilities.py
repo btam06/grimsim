@@ -6,6 +6,7 @@ from app.combat_rules.conditions import (
     DEFENDER_IN_RANGE_OF_OBJECTIVE,
     PRE_WEAPON,
     RANGED_ATTACK,
+    TARGET_BEYOND_12,
     TARGET_CANT_FLY,
     TARGET_HAS_CHARACTER,
     TARGET_MONSTER_OR_VEHICLE,
@@ -18,6 +19,7 @@ from app.combat_rules.effects import (
     ADD_ATTACKS_3,
     ADD_ATTACKS_2,
     ASSAULT,
+    BENEFIT_OF_COVER,
     AUTO_PASS_WOUND,
     FEEL_NO_PAIN_4,
     FEEL_NO_PAIN_5,
@@ -60,6 +62,22 @@ from app.seeds.factions.adeptus_mechanicus.conditions import (
 
 # (name, description, [condition keywords], [effect keywords])
 ENTRIES = [
+    (
+        "Strategic Commander",
+        "At the start of the battle round, if a model with this ability is your WARLORD, gain "
+        "1CP.",
+        [],
+        [],
+    ),
+    (
+        # Granted by the Skitarii Hunter Cohort detachment rule of the same name
+        # (faction pack v1.5).
+        "Stealth Optimisation",
+        "In your opponent's Shooting phase, when an enemy unit is selected to shoot, this unit "
+        "has Stealth until that unit has shot, if it's more than 12\" from that enemy unit.",
+        [],
+        [],
+    ),
     (
         "Control Edict",
         "While this model is leading a unit, each time a model in that unit makes an attack, "
@@ -519,6 +537,15 @@ ENTRIES = [
 # How the calculator handles abilities above, where that needs saying:
 # {ability name: note}.
 CALCULATOR_NOTES = {
+    "Strategic Commander": (
+        "Descriptive only in the calculator; in a game, its player gains 1CP at the start of "
+        "each battle round while it's their Warlord."
+    ),
+    "Stealth Optimisation": (
+        "Ranged attacks against this unit treat it as in cover unless the attacker's 'Target is "
+        "within 12\"' position is ticked. In a game it also applies to Fire Overwatch, which "
+        "the rule (opponent's Shooting phase only) doesn't cover."
+    ),
     "Dread Snipers": (
         "Descriptive only in the calculator; in a game, the enemy unit it shoots and hits in "
         "its Shooting phase takes a Battle-shock test."
@@ -647,6 +674,17 @@ CALCULATOR_NOTES = {
 
 # Code-defined rules for abilities above, by name.
 RULES = {
+    "Stealth Optimisation": [
+        Rule(
+            conditions=(RANGED_ATTACK, TARGET_BEYOND_12),
+            effects=(BENEFIT_OF_COVER,),
+            side="defender",
+            description=(
+                "Ranged attacks from more than 12\" away treat this unit as in cover (doesn't "
+                "stack with being in cover)."
+            ),
+        ),
+    ],
     "Strafing Run": [
         Rule(
             conditions=(RANGED_ATTACK, TARGET_CANT_FLY),
@@ -1127,6 +1165,10 @@ BATTLE_SHOCK_AURAS = {
 
 # Abilities whose model can't be its list's Warlord (see
 # app/services/list_building/warlord.py).
+# In a game: abilities that gain CP at the start of the battle round while a
+# model with one is its player's WARLORD (see battle_round.warlord_cp).
+ROUND_START_CP = {"Strategic Commander": 1}
+
 CANNOT_BE_WARLORD = {"Sydonian Sentinel"}
 
 # In a game: abilities whose unit, after shooting in its Shooting phase, makes

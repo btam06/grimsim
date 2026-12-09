@@ -258,6 +258,7 @@ async def reload(session: AsyncSession, live) -> None:
         if layout_id is not None
         else None
     )
+    kept = layout is None and layout_id is not None
     catalog = await load(
         session,
         list_ids=[p.list_id for p in game.players],
@@ -268,6 +269,14 @@ async def reload(session: AsyncSession, live) -> None:
         ],
         layout=layout,
     )
+    if kept:
+        # Its layout's gone from the database (e.g. the layouts were
+        # replaced): the game keeps the one it has.
+        for name, rows in live.catalog.rows.items():
+            if name.startswith("Terrain"):
+                table = catalog.rows.setdefault(name, {})
+                for key, row in rows.items():
+                    table.setdefault(key, row)
     # (Units split in the game made again - see
     # app/services/in_game/unit_splits.py.)
     from app.services.in_game import unit_splits

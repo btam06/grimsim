@@ -18,3 +18,12 @@ backend/saves/
 ml/.venv/
 ml/runs/
 ml/data/
+
+# Where the server is, for ml/publish.py and scripts/deploy/ (see
+# deploy.env.example).
+deploy.env
+
+# Production's password file and database backups, made on the server (see
+# docs/deploy.md).
+nginx/htpasswd
+backups/server/

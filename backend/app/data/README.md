@@ -332,13 +332,49 @@ Each layout lists its `objectives`. Objectives are terrain areas: each one
 has a `kind` (`attacker_home`, `defender_home`, `expansion` or `centre`),
 the `x`/`y` where its marker is drawn (board inches), and `areas`, the terrain
 areas it is, as indexes into the layout's `areas` (usually one; a Take and Hold
-layout's centre is both of its halves). An already-seeded layout without
-objectives gains them on the next seed.
+layout's centre is both of its halves).
 
 `deployments` are the deployment zones (e.g. Dawn of War): an `attacker_zone`
 and a `defender_zone`, each a polygon of at least 3 corners in order around it
-(in board inches; it can be concave). A layout names its `deployment`; an
-already-seeded layout without one gains it on the next seed.
+(in board inches; it can be concave). A layout names its `deployment`.
+
+The database follows this file at every startup: new layouts are added, a
+layout that differs from the file's is replaced (a game already using it keeps
+its copy), layouts no longer here are removed, the kit's shapes and the
+deployments are updated, and shapes no layout uses and the file no longer has
+are dropped.
+
+### Making layouts: `app/services/layouts`
+
+Import scripts write this file with the layout tool rather than by hand:
+
+- `Kit` - the footprints (`area_shapes`) and terrain (`feature_shapes`), and
+  each placed piece's polygons on the board.
+- `LayoutBuilder` - one layout: `footprint(...)` and `terrain(...)` place
+  pieces in board inches (terrain also in a footprint's own frame, `on=`),
+  `objective(kind, footprints)` puts an objective on footprints, and `build()`
+  checks it - the kit's counts, everything on the board, footprints not
+  overlapping, terrain standing on footprints, a home objective each - and
+  makes the entry.
+- `LayoutFile` - this file: `put_footprint`/`put_terrain` change the kit,
+  `put`/`remove` a layout, `replace_matchup(attacker, defender, layouts)` makes
+  those a disposition pairing's layouts (either way round), `save()` writes it.
+- `MapFrame` - a traced map image's pixels (or a portrait map's inches) as
+  board inches and rotations, from where the board's edges are on it.
+
+```python
+from app.services.layouts import LayoutFile
+
+store = LayoutFile()
+b = store.builder("Take & Hold Mirror A", "Take and Hold", "Take and Hold",
+                  deployment="Search and Destroy")
+home = b.footprint("Large ruin", 10.5, 33.2, rotation=90)
+b.terrain("Ruin wall CD (6.47 x 2.88)", -2.5, -3.75, rotation=90, on=home)
+b.objective("attacker_home", home)
+...
+store.replace_matchup("Take and Hold", "Take and Hold", [b.build(), ...])
+store.save()
+```
 
 ```json
 {

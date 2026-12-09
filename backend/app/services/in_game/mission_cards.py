@@ -507,17 +507,17 @@ def _(ctx: Context) -> Lines:
 
 @primary("Determined Acquisition")
 def _(ctx: Context) -> Lines:
-    if ctx.your_turn_end():
-        new = _newly_controlled(ctx)
-        if new:
-            yield (
-                f"For each objective you control that you did not control at the start of "
-                f"the turn ({len(new)})",
-                2 * len(new),
-            )
+    # (As amended by the Warhammer Event Companion v1.4: 2VP once, not each,
+    # and the 3VP each excludes the home objective.)
+    if ctx.your_turn_end() and _newly_controlled(ctx):
+        yield (
+            "You control one or more objectives that you did not control at the start of the "
+            "turn (excluding your home objective)",
+            2,
+        )
     if ctx.command():
-        yield from _control_each(ctx, 3, exclude_home=False)
-        theirs = [o for o in ctx.controlled() if ctx.in_opponents_territory(o)]
+        yield from _control_each(ctx, 3, exclude_home=True)
+        theirs = [o for o in ctx.controlled(exclude_home=True) if ctx.in_opponents_territory(o)]
         if theirs:
             yield (
                 f"For each of those within your opponent's territory ({len(theirs)})",

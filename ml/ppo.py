@@ -99,7 +99,16 @@ def advantages(
 
 def main(argv: list[str] | None = None) -> None:
     args = _arguments(argv)
-    train(args)
+    checkpoint = train(args)
+    if args.publish:
+        # The finished run's model, live (see ml/publish.py). A failure here
+        # doesn't lose the run: publish it again with python -m ml.publish.
+        from ml.publish import publish
+
+        try:
+            publish(checkpoint.parent)
+        except Exception as error:  # noqa: BLE001
+            print(f"not published: {error} - try: python -m ml.publish {checkpoint.parent}", flush=True)
 
 
 def _arguments(argv):
@@ -144,6 +153,10 @@ def _arguments(argv):
         help="updates between evaluations against random play (0: none)",
     )
     parser.add_argument("--eval-games", type=int, default=4)
+    parser.add_argument(
+        "--no-publish", dest="publish", action="store_false",
+        help="don't put the model live when the run finishes (see ml/publish.py)",
+    )
     parser.add_argument(
         "--keep-every", type=int, default=5,
         help="updates between checkpoints kept as model-<update>.pt (0: none)",

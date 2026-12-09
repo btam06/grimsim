@@ -525,6 +525,12 @@ async def test_discarding_a_tactical_secondary(client: AsyncClient):
         "status"
     ] == "discarded"
     assert (_player(game, 1)["vp"], _player(game, 1)["cp"]) == (0, cp + 1)
+    # That's the battle round's 1CP besides Core CP: a second card discarded
+    # gains none.
+    assert _player(game, 1)["cp_room"] == 0
+    other = next(c for c in _player(game, 1)["secondaries"] if c["status"] == "active")
+    game = (await client.post(f"/games/{game['id']}/secondaries/{other['id']}/discard")).json()
+    assert _player(game, 1)["cp"] == cp + 1
 
 
 async def test_fixed_secondaries_cant_be_discarded(client: AsyncClient):

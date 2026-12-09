@@ -57,6 +57,7 @@ MELEE_WEAPON = "melee_weapon"
 RANGED_WEAPON = "ranged_weapon"
 ATTACKER_STATIONARY = "attacker_stationary"
 TARGET_WITHIN_12 = "target_within_12"
+TARGET_BEYOND_12 = "target_beyond_12"
 TARGET_IS_CLOSEST = "target_is_closest"
 TARGET_TITANIC_OR_TOWERING = "target_titanic_or_towering"
 TARGET_FORTIFICATION = "target_fortification"
@@ -347,6 +348,11 @@ def attacker_stationary(context: dict) -> bool:
 def target_within_12(context: dict) -> bool:
     # At every step: the target is within 12" of the attacking unit.
     return WITHIN_12_OF_TARGET in context.get("attacker_positions", set())
+
+
+def target_beyond_12(context: dict) -> bool:
+    # At every step: the target is more than 12" from the attacking unit.
+    return not target_within_12(context)
 
 
 def target_is_closest(context: dict) -> bool:
@@ -692,6 +698,7 @@ CORE_CONDITIONS = {
     RANGED_WEAPON: ranged_weapon,
     ATTACKER_STATIONARY: attacker_stationary,
     TARGET_WITHIN_12: target_within_12,
+    TARGET_BEYOND_12: target_beyond_12,
     TARGET_IS_CLOSEST: target_is_closest,
     TARGET_TITANIC_OR_TOWERING: target_titanic_or_towering,
     TARGET_FORTIFICATION: target_fortification,

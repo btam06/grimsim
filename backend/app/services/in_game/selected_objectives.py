@@ -196,4 +196,6 @@ def end_of_command(game: Game) -> None:
             if config is None or not unit_within(game, unit, config["within"]):
                 continue
             if dice.randint(1, 6) >= config["roll"]:
-                player.cp += 1
+                from app.services.in_game import command_points
+
+                command_points.gain(game, player)

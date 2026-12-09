@@ -14,8 +14,10 @@ from app.seeds import (
     weapon_abilities,
 )
 
-# Seeding only adds what's missing; changes to rows seeded before (renames,
-# changed conditions) are migrations, run first (see app/migrations/).
+# Seeding only adds what's missing (except terrain_layouts.seed, which brings
+# the terrain in line with its data file); changes to rows seeded before
+# (renames, changed conditions) are migrations, run first (see
+# app/migrations/).
 #
 # To seed another table on startup: add a module here with a NAMES list and an
 # async def seed(session) function (see dispositions.py), then
@@ -45,8 +47,9 @@ from app.seeds import (
 # after keywords, conditions, effects and detachments are seeded.
 #
 # terrain_layouts.seed loads battlefield terrain from a local, uncommitted data
-# file if present (see app/seeds/terrain_layouts.py); it must run after
-# dispositions.seed.
+# file if present, adding, replacing and removing layouts to match it (see
+# app/seeds/terrain_layouts.py; import scripts write the file with
+# app/services/layouts); it must run after dispositions.seed.
 #
 # missions.seed loads primary/secondary mission cards from a local, uncommitted
 # data file if present (see app/seeds/missions.py); it must run after

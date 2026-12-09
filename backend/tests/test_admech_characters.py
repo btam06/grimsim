@@ -220,7 +220,7 @@ async def test_enhanced_data_tether(client: AsyncClient, session, tmp_path, monk
     player = next(p for p in game_.players if p.seat == 2)
     cp = player.cp
     monkeypatch.setattr("app.services.dice.randint", lambda a, b: 5)
-    game_service._stratagem_targeted(player, deployment.find_unit(game_, r["unit_id"]))
+    game_service._stratagem_targeted(game_, player, deployment.find_unit(game_, r["unit_id"]))
     assert player.cp == cp + 1
 
 

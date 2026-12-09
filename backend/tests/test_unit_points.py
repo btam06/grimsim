@@ -81,6 +81,47 @@ def test_parses_units_from_the_rsc_payload():
     assert page.unparsed == []
 
 
+def test_parses_changed_units_and_pages_of_several_payloads():
+    # (40k-rules.warhammer-community.com: a unit whose points changed has a
+    # ▲/▼ after its name and its points; and a page can hold two payloads,
+    # each with its own row ids.)
+    card = "m-1 flex flex-col space-y-1 print:break-inside-avoid-page"
+
+    def payload(name, points_row):
+        rows = {
+            "0": _el("main", [
+                _el("div", [
+                    _el("div", [
+                        _el("span", name, "keep-all text-xl"),
+                        _el("span", "\u25b2", "self-end pl-2 text-sm"),
+                    ], "flex justify-between bg-red-500 font-bold text-white"),
+                    _section("YOUR UNIT COSTS", [("1 model", "$La")]),
+                    _section("WARGEAR OPTIONS", [("per Ferrumite cannon", "$Lb")]),
+                ], card, key=name),
+            ]),
+            "a": points_row,
+            "b": _el("span", "\u25bc (-5) 10 pts"),
+        }
+        return "".join(f"{k}:{json.dumps(v)}\n" for k, v in rows.items())
+
+    pushes = [
+        payload("TECH-PRIEST ENGINSEER", _el("span", "\u25b2 (+10) 65 pts")),
+        payload("ONAGER DUNECRAWLER", _el("span", "160 pts")),
+    ]
+    page = "<html>" + "".join(
+        f"<script>self.__next_f.push({json.dumps([1, p])})</script>" for p in pushes
+    ) + "</html>"
+    parsed = munitorum.parse_faction("adeptus-mechanicus", page)
+
+    assert parsed.unparsed == []
+    units = {u.name: u for u in parsed.units}
+    assert units["TECH-PRIEST ENGINSEER"].costs == [UnitCost(1, 1, 65)]
+    assert units["TECH-PRIEST ENGINSEER"].change == "\u25b2"
+    # (Its own payload's row "a", not the first's.)
+    assert units["ONAGER DUNECRAWLER"].costs == [UnitCost(1, 1, 160)]
+    assert units["ONAGER DUNECRAWLER"].wargear == [WargearCost("Ferrumite cannon", 10)]
+
+
 def test_requisition_threshold_from_heading():
     assert munitorum.from_copy("YOUR UNIT COSTS") == 1
     assert munitorum.from_copy("YOUR 1ST TO 2ND UNITS COST") == 1

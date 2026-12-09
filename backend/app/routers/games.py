@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.engine import context, loader, saves
+from app.services.in_game import command_points
 from app.engine import store as game_store
 from app.engine.context import Live
 from app.models import Model, Stratagem, Unit, Weapon
@@ -313,6 +314,7 @@ def _player_out(player: GamePlayer) -> GamePlayerOut:
             else None
         ),
         cp=player.cp,
+        cp_room=command_points.room(player.game, player),
         vp=sum(score.points for score in player.scores),
         acts_of_faith=acts_of_faith.army_rule(player),
         miracle_dice=sorted(player.miracle_dice, reverse=True),
@@ -478,6 +480,18 @@ async def create_game(payload: GameIn, session: AsyncSession = Depends(get_sessi
 @router.get("/{game_id}", response_model=GameOut)
 async def get_game(game_id: int, session: AsyncSession = Depends(get_session)):
     return _game_out(await _load_game(session, game_id))
+
+
+@router.get("/{game_id}/terrain-layout")
+async def get_game_terrain_layout(game_id: int, session: AsyncSession = Depends(get_session)):
+    # The game's terrain layout, from its own catalog - as it was when the game
+    # was made, even if the layout has since been replaced or removed.
+    from app.routers import terrain as terrain_router
+
+    game = await _load_game(session, game_id, pending_ok=True)
+    if game.layout is None:
+        raise HTTPException(status_code=404, detail="the game has no terrain layout")
+    return terrain_router.to_out(game.layout)
 
 
 @router.put("/{game_id}/ml", response_model=GameOut)

@@ -1,3 +1,6 @@
+import os
+
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -674,6 +677,13 @@ async def test_purge_and_cleanse_no_cover_until_the_end_of_the_phase(
     assert not unit_effects.no_cover(game, a_)
 
 
+SORORITAS_DATASHEETS = "app/data/factions/adepta_sororitas/datasheets.json"
+_no_local_datasheets = pytest.mark.skipif(
+    not os.path.exists(SORORITAS_DATASHEETS), reason="no local Adepta Sororitas data"
+)
+
+
+@_no_local_datasheets
 def test_the_immolator_datasheet():
     import json
 
@@ -690,6 +700,7 @@ def test_the_immolator_datasheet():
     )
 
 
+@_no_local_datasheets
 def test_the_seraphim_squad_datasheet_and_angelic_ascent():
     import json
 

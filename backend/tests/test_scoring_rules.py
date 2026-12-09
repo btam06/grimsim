@@ -302,3 +302,53 @@ async def test_a_card_drawn_in_the_command_phase_can_be_offered_a_redraw(
     behind = next(c for c in drawn if c.mission.name == "Behind Enemy Lines")
     assert prompt["kind"] == "redraw"
     assert behind.id in {o["id"] for o in prompt["options"]}
+
+
+# --- Determined Acquisition (as amended by the Event Companion v1.4) ---
+
+
+class _Objective:
+    def __init__(self, id, home=False, theirs=False):
+        self.id, self.home, self.theirs = id, home, theirs
+
+
+class _Ctx:
+    # Just what the card asks about: it's the end of the turn and the
+    # Command phase at once, to see both parts.
+    def __init__(self, held, held_at_start):
+        self.held, self.held_at_start = held, held_at_start
+
+    def your_turn_end(self, rounds=None):
+        return True
+
+    def command(self):
+        return True
+
+    def controlled(self, seat=None, exclude_home=False):
+        return [o for o in self.held if not (exclude_home and o.home)]
+
+    def controlled_at_start(self):
+        return {o.id for o in self.held_at_start}
+
+    def is_home(self, objective):
+        return objective.home
+
+    def in_opponents_territory(self, objective):
+        return objective.theirs
+
+
+def test_determined_acquisition_scores_2vp_once_and_excludes_home():
+    from app.services.in_game.mission_cards import PRIMARIES
+
+    home, mid, far, theirs = (
+        _Objective(1, home=True), _Objective(2), _Objective(3), _Objective(4, theirs=True)
+    )
+    ctx = _Ctx(held=[home, mid, far, theirs], held_at_start=[home])
+    lines = list(PRIMARIES["Determined Acquisition"](ctx))
+    # 2VP for newly holding three objectives - not 6; 3VP each for the three
+    # that aren't home; +3VP for the one in their territory.
+    assert [points for _, points in lines] == [2, 9, 3]
+
+    # Only the home objective newly held: nothing for it.
+    ctx = _Ctx(held=[home], held_at_start=[])
+    assert list(PRIMARIES["Determined Acquisition"](ctx)) == []
