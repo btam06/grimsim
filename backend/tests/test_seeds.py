@@ -753,6 +753,13 @@ def _local(load, faction):
         data_files.DATA_DIR = original
 
 
+# Every rules-text-only datasheet ability in the local data (each faction's
+# datasheet_abilities.json).
+LOCAL_DATASHEET_ABILITIES = {
+    name for name, _ in _local(lambda _: datasheet_abilities.data_entries(), None)
+}
+
+
 # Every keyword seeded from the local data, across all factions' keywords.json.
 LOCAL_KEYWORDS = {
     name for faction in factions.FACTIONS for name in _local(factions.load_keywords, faction)
@@ -812,7 +819,9 @@ async def test_local_datasheet_references_only_seeded_names(faction, datasheet):
     assert datasheet.name in _local(factions.load_units, faction)
     weapon_ability_names = {name for name, _, _, _ in weapon_abilities.ENTRIES}
     wargear_ability_names = {name for name, _, _, _ in wargear_abilities.ENTRIES}
-    datasheet_ability_names = {name for name, _, _, _ in datasheet_abilities.ENTRIES}
+    datasheet_ability_names = {
+        name for name, _, _, _ in datasheet_abilities.ENTRIES
+    } | LOCAL_DATASHEET_ABILITIES
     faction_ability_names = {name for name, _ in faction.abilities.ENTRIES}
     for spec in datasheet.models:
         assert set(spec.keywords) <= LOCAL_KEYWORDS

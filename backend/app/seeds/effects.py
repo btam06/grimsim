@@ -3,6 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.combat_rules.effects import (
     ADD_D3_EXTRA_HITS,
+    ADD_ATTACKS_12,
+    ADD_D3_ATTACKS,
+    MELTA_1,
     ADD_D6_PLUS_3_ATTACKS,
     ADD_ATTACKS_1,
     ADD_EXTRA_HIT,
@@ -336,6 +339,21 @@ ENTRIES = [
         MELTA_6,
         "Melta 6",
         "Each attack this weapon makes inflicts 6 extra damage.",
+    ),
+    (
+        MELTA_1,
+        "Melta 1",
+        "Each attack this weapon makes inflicts 1 extra damage.",
+    ),
+    (
+        ADD_ATTACKS_12,
+        "Add Twelve Attacks",
+        "Adds twelve additional attacks to this weapon, each with its own hit roll.",
+    ),
+    (
+        ADD_D3_ATTACKS,
+        "Add D3 Attacks",
+        "Adds D3 additional attacks to this weapon, each with its own hit roll.",
     ),
     (
         MINUS_ONE_DAMAGE,

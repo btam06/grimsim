@@ -29,6 +29,11 @@ from app.combat_rules.conditions import (
     ANTI_MONSTER_2,
     ANTI_TITANIC_4,
     ANTI_NON_VEHICLE_4,
+    ANTI_FLY_3,
+    ANTI_CHARACTER_5,
+    ANTI_MONSTER_OR_VEHICLE_3,
+    ANTI_MONSTER_OR_VEHICLE_4,
+    ANTI_NON_MONSTER_OR_VEHICLE_2,
     ANTI_VEHICLE_2,
     ANTI_VEHICLE_3,
     ANTI_VEHICLE_4,
@@ -401,6 +406,33 @@ CORE_ENTRIES = [
         ANTI_NON_VEHICLE_4,
         "Anti-non-Vehicle 4+",
         "The wound roll was a 4+ against a defending unit with no VEHICLE model.",
+    ),
+    (
+        ANTI_FLY_3,
+        "Anti-Fly 3+",
+        "The wound roll was a 3+ against a defending unit that contains a FLY model.",
+    ),
+    (
+        ANTI_CHARACTER_5,
+        "Anti-Character 5+",
+        "The wound roll was a 5+ against a defending unit that contains a CHARACTER model.",
+    ),
+    (
+        ANTI_MONSTER_OR_VEHICLE_3,
+        "Anti-Monster/Vehicle 3+",
+        "The wound roll was a 3+ against a defending unit that contains a MONSTER or VEHICLE "
+        "model.",
+    ),
+    (
+        ANTI_MONSTER_OR_VEHICLE_4,
+        "Anti-Monster/Vehicle 4+",
+        "The wound roll was a 4+ against a defending unit that contains a MONSTER or VEHICLE "
+        "model.",
+    ),
+    (
+        ANTI_NON_MONSTER_OR_VEHICLE_2,
+        "Anti-non-Monster/Vehicle 2+",
+        "The wound roll was a 2+ against a defending unit with no MONSTER or VEHICLE model.",
     ),
     (
         WITHOUT_DEVASTATING_WOUNDS,

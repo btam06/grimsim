@@ -4,7 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.combat_rules.conditions import (
     ALWAYS,
     ANTI_FLY_2,
+    ANTI_FLY_3,
     ANTI_FLY_4,
+    ANTI_CHARACTER_5,
+    ANTI_MONSTER_OR_VEHICLE_3,
+    ANTI_MONSTER_OR_VEHICLE_4,
+    ANTI_NON_MONSTER_OR_VEHICLE_2,
     ANTI_INFANTRY_2,
     ANTI_PSYKER_2,
     ANTI_INFANTRY_3,
@@ -34,8 +39,10 @@ from app.combat_rules.conditions import (
     WITHIN_HALF_RANGE,
 )
 from app.combat_rules.effects import (
+    ADD_D3_ATTACKS,
     ADD_D3_EXTRA_HITS,
     ADD_D6_PLUS_3_ATTACKS,
+    ADD_ATTACKS_12,
     ADD_ATTACKS_1,
     ADD_EXTRA_HIT,
     ADD_ATTACKS_4,
@@ -57,6 +64,7 @@ from app.combat_rules.effects import (
     IGNORE_COVER,
     IGNORE_HIT_PENALTIES,
     IMPROVE_AP,
+    MELTA_1,
     MELTA_2,
     MELTA_3,
     MELTA_4,
@@ -511,6 +519,91 @@ ENTRIES = [
 # {old name: new name} for entries that have been renamed. Existing rows are
 # renamed in place (keeping them attached to their weapons) rather than a
 # second row being seeded under the new name.
+# More 11th-edition profiles, first needed by the Space Marine datasheets.
+ENTRIES += [
+    (
+        "Anti-Fly 3+",
+        "Against a defending unit that contains a FLY model, a wound roll of 3+ is a critical wound.",
+        [ANTI_FLY_3],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        "Anti-Character 5+",
+        "Against a defending unit that contains a CHARACTER model, a wound roll of 5+ is a "
+        "critical wound.",
+        [ANTI_CHARACTER_5],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        "Anti-Monster/Vehicle 3+",
+        "Against a defending unit that contains a MONSTER or VEHICLE model, a wound roll of 3+ "
+        "is a critical wound.",
+        [ANTI_MONSTER_OR_VEHICLE_3],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        "Anti-Monster/Vehicle 4+",
+        "Against a defending unit that contains a MONSTER or VEHICLE model, a wound roll of 4+ "
+        "is a critical wound.",
+        [ANTI_MONSTER_OR_VEHICLE_4],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        "Anti-non-Monster/Vehicle 2+",
+        "Against a defending unit with no MONSTER or VEHICLE model, a wound roll of 2+ is a "
+        "critical wound.",
+        [ANTI_NON_MONSTER_OR_VEHICLE_2],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        # Cleave 2's one-dice version (Blast's dice, without Blast's targeting
+        # restriction - as Cleave 2 is Blast 2's).
+        "Cleave 1",
+        "Each time you gather attack dice for this weapon, if you selected only one target "
+        "for all of its attacks, add one additional attack dice for every five models that "
+        "were in the target unit in the Select Targets step (rounding down).",
+        [ALWAYS],
+        [BLAST],
+    ),
+    (
+        "Melta 1",
+        "When the target is within half range, each attack made with this weapon inflicts 1 "
+        "extra damage.",
+        [WITHIN_HALF_RANGE],
+        [MELTA_1],
+    ),
+    (
+        "Rapid Fire 12",
+        "When the shooting model is within half range, this weapon makes 12 additional attacks.",
+        [WITHIN_HALF_RANGE],
+        [ADD_ATTACKS_12],
+    ),
+    (
+        "Rapid Fire D3",
+        "When the shooting model is within half range, this weapon makes D3 additional attacks.",
+        [WITHIN_HALF_RANGE],
+        [ADD_D3_ATTACKS],
+    ),
+    (
+        "Sustained 2: non-Monster/Vehicle",
+        "Sustained 2, but only against a unit with no MONSTER or VEHICLE model.",
+        [CRITICAL_HIT_NOT_MONSTER_OR_VEHICLE],
+        [ADD_TWO_EXTRA_HITS],
+    ),
+    (
+        "Devastating Wounds: non-Monster/Vehicle",
+        "Devastating Wounds, but only against a unit with no MONSTER or VEHICLE model.",
+        [CRITICAL_WOUND, TARGET_NOT_MONSTER_OR_VEHICLE],
+        [NO_SAVE],
+    ),
+    (
+        "Devastating Wounds: Infantry",
+        "Devastating Wounds, but only against a unit that contains an INFANTRY model.",
+        [CRITICAL_WOUND, TARGET_INFANTRY],
+        [NO_SAVE],
+    ),
+]
+
 RENAMED = {
     "SUSTAINED 1": "Sustained 1",
     "RAPID FIRE 1": "Rapid Fire 1",

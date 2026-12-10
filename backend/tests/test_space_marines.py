@@ -63,7 +63,7 @@ async def test_a_chapter_gives_its_keyword_to_adeptus_astartes_models(
     assert space_marines["subfaction_label"] == "Chapter"
     assert "Ultramarines" in space_marines["subfactions"]
 
-    response = await _put_list(client, list_id, subfaction="Iron Hands")
+    response = await _put_list(client, list_id, subfaction="Minotaurs")
     assert response.status_code == 400 and "no Chapter" in response.json()["detail"]
     response = await _put_list(client, list_id, subfaction="Ultramarines")
     assert response.status_code == 200, response.text

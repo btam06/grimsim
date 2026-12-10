@@ -186,6 +186,20 @@ model that doesn't have one yet.
 }
 ```
 
+### `factions/<faction>/datasheet_abilities.json`
+
+Datasheet abilities the code doesn't define (as rules text only, with no
+calculator effect), so a datasheet can name them in `abilities`. Each is added
+by name if no datasheet ability has it yet; a name the code already defines
+keeps the code's. They're global, like the code's: give one a distinguishing
+suffix (e.g. `"Fire Support (Space Marines)"`) if another faction has an
+ability with the same name but different rules.
+
+```json
+{"faction": "Space Marines",
+ "abilities": [{"name": "Strategic Acumen", "description": "In your Command phase, ..."}]}
+```
+
 A TRANSPORT model can have a `transport`: how many models it can carry
 (`capacity`), the keywords each needs (`keywords`, all of them) or can't have
 (`excluded_keywords`, any of them), and the space a model with a keyword takes

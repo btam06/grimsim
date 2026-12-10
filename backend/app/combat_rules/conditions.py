@@ -102,6 +102,11 @@ DEFENDER_CONTROLLING_OBJECTIVE = "defender_controlling_objective"
 WITHIN_9_OF_TARGET = "within_9_of_target"
 TARGET_WITHIN_9 = "target_within_9"
 ANTI_NON_VEHICLE_4 = "anti_non_vehicle_4"
+ANTI_FLY_3 = "anti_fly_3"
+ANTI_CHARACTER_5 = "anti_character_5"
+ANTI_MONSTER_OR_VEHICLE_3 = "anti_monster_or_vehicle_3"
+ANTI_MONSTER_OR_VEHICLE_4 = "anti_monster_or_vehicle_4"
+ANTI_NON_MONSTER_OR_VEHICLE_2 = "anti_non_monster_or_vehicle_2"
 WITHOUT_DEVASTATING_WOUNDS = "without_devastating_wounds"
 
 PRE_WEAPON = "pre_weapon"
@@ -633,6 +638,21 @@ def target_within_9(context: dict) -> bool:
     return WITHIN_9_OF_TARGET in context.get("attacker_positions", set())
 
 
+def _anti_monster_or_vehicle(roll: int, against: bool = True):
+    # True at the wound step if the wound roll was `roll`+ against a defending
+    # unit that contains a MONSTER or VEHICLE model ("ANTI-MONSTER/VEHICLE
+    # 3+") - or, with against=False, one with neither ("ANTI-non-
+    # MONSTER/VEHICLE 2+").
+    def check(context: dict) -> bool:
+        return (
+            context.get("step") == "wound"
+            and context.get("roll", 0) >= roll
+            and target_monster_or_vehicle(context) == against
+        )
+
+    return check
+
+
 def anti_non_vehicle_4(context: dict) -> bool:
     # True at the wound step if the wound roll was a 4+ against a defending
     # unit with no VEHICLE model (e.g. for "ANTI-non-VEHICLE 4+").
@@ -718,6 +738,11 @@ CORE_CONDITIONS = {
     DEFENDER_CONTROLLING_OBJECTIVE: defender_controlling_objective,
     TARGET_NOT_IMPERIUM_OR_CHAOS: target_not_imperium_or_chaos,
     ANTI_NON_VEHICLE_4: anti_non_vehicle_4,
+    ANTI_FLY_3: _anti("FLY", 3),
+    ANTI_CHARACTER_5: _anti("CHARACTER", 5),
+    ANTI_MONSTER_OR_VEHICLE_3: _anti_monster_or_vehicle(3),
+    ANTI_MONSTER_OR_VEHICLE_4: _anti_monster_or_vehicle(4),
+    ANTI_NON_MONSTER_OR_VEHICLE_2: _anti_monster_or_vehicle(2, against=False),
     WITHOUT_DEVASTATING_WOUNDS: without_devastating_wounds,
 }
 

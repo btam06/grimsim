@@ -66,6 +66,9 @@ MELTA_2 = "melta_2"
 MELTA_6 = "melta_6"
 MELTA_4 = "melta_4"
 ADD_D3_EXTRA_HITS = "add_d3_extra_hits"
+MELTA_1 = "melta_1"
+ADD_ATTACKS_12 = "add_attacks_12"
+ADD_D3_ATTACKS = "add_d3_attacks"
 CRITICAL_HIT_4 = "critical_hit_4"
 ADD_D6_PLUS_3_ATTACKS = "add_d6_plus_3_attacks"
 PLUS_ONE_TOUGHNESS = "plus_one_toughness"
@@ -484,6 +487,25 @@ def critical_hit_4(state: dict[str, Any], pending: deque[dict[str, Any]]) -> Non
     state["critical_hit_on"] = min(state.get("critical_hit_on", 6), 4)
 
 
+def melta_1(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # As melta_3, but 1 extra damage (Melta 1).
+    state["melta"] = max(state.get("melta", 0), 1)
+
+
+def add_attacks_12(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Queues twelve additional attacks for this weapon, each with its own hit
+    # roll (e.g. [RAPID FIRE 12]).
+    for _ in range(12):
+        pending.append({"auto_hit": False})
+
+
+def add_d3_attacks(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Queues D3 additional attacks for this weapon, each with its own hit
+    # roll (e.g. [RAPID FIRE D3] within half range).
+    for _ in range(dice.randint(1, 3)):
+        pending.append({"auto_hit": False})
+
+
 def melta_4(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
     # As melta_3, but 4 extra damage (Melta 4).
     state["melta"] = max(state.get("melta", 0), 4)
@@ -580,6 +602,9 @@ EFFECTS = {
     MELTA_6: melta_6,
     MELTA_4: melta_4,
     ADD_D3_EXTRA_HITS: add_d3_extra_hits,
+    MELTA_1: melta_1,
+    ADD_ATTACKS_12: add_attacks_12,
+    ADD_D3_ATTACKS: add_d3_attacks,
     CRITICAL_HIT_4: critical_hit_4,
     ADD_D6_PLUS_3_ATTACKS: add_d6_plus_3_attacks,
     PLUS_ONE_TOUGHNESS: plus_one_toughness,

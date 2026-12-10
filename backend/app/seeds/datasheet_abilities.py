@@ -1,3 +1,5 @@
+import json
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +16,7 @@ from app.combat_rules.effects import (
     REROLL_FAILED_HITS,
 )
 from app.models import Condition, DatasheetAbility, Effect
+from app.seeds import data_files
 
 # Core datasheet abilities, shared by every faction (each faction's own are in
 # app/seeds/factions/<faction>/datasheet_abilities.py, in the same shape).
@@ -93,6 +96,23 @@ CORE_ENTRIES = [
     (
         "Damaged: 1-4 Wounds Remaining",
         "While this model has 1-4 wounds remaining, each time this model makes an attack, "
+        "subtract 1 from the Hit roll.",
+        [],
+        [],
+    ),
+    (
+        "Damaged: 1-3 Wounds Remaining",
+        "While this model has 1-3 wounds remaining, each time this model makes an attack, "
+        "subtract 1 from the Hit roll.",
+        [],
+        [],
+    ),
+    (
+        # The core rule at 6 (Space Marine vehicles' "Damaged 6"); the plain
+        # "Damaged: 1-6 Wounds Remaining" is the Triumph of Saint Katherine's,
+        # which halves Attacks instead.
+        "Damaged: 1-6 Wounds Remaining (-1 to Hit)",
+        "While this model has 1-6 wounds remaining, each time this model makes an attack, "
         "subtract 1 from the Hit roll.",
         [],
         [],
@@ -299,8 +319,10 @@ _DAMAGED_RULE = Rule(
 # is Damaged (see app/services/in_game/casualties.py): -1 to its Hit rolls,
 # and less OC.
 DAMAGED_PROFILES = {
+    "Damaged: 1-3 Wounds Remaining": (3, 0),
     "Damaged: 1-4 Wounds Remaining": (4, 0),
     "Damaged: 1-5 Wounds Remaining": (5, 3),
+    "Damaged: 1-6 Wounds Remaining (-1 to Hit)": (6, 0),
     "Damaged: 1-10 Wounds Remaining": (10, 5),
     "Damaged: 1-7 Wounds Remaining": (7, 4),
     "Damaged: 1-8 Wounds Remaining": (8, 4),
@@ -315,7 +337,9 @@ DAMAGED_PROFILES = {
 }
 
 CORE_RULES = {
+    "Damaged: 1-3 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-4 Wounds Remaining": [_DAMAGED_RULE],
+    "Damaged: 1-6 Wounds Remaining (-1 to Hit)": [_DAMAGED_RULE],
     "Damaged: 1-5 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-10 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-7 Wounds Remaining": [_DAMAGED_RULE],
@@ -373,7 +397,33 @@ async def seed(session: AsyncSession) -> None:
                 effects=list(effects),
             )
         )
+    await session.flush()
+    # Then the rules-text-only ones in the local data (each faction's
+    # datasheet_abilities.json), for abilities the code doesn't model yet.
+    for name, description in data_entries():
+        existing = (
+            await session.execute(
+                select(DatasheetAbility.id).where(DatasheetAbility.name == name)
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            session.add(DatasheetAbility(name=name, description=description))
+            await session.flush()
     await session.commit()
+
+
+def data_entries() -> list[tuple[str, str]]:
+    # (name, description) of every faction's rules-text-only datasheet
+    # abilities, from app/data/factions/<faction>/datasheet_abilities.json
+    # (see app/data/README.md) - none for a faction without the file. A name
+    # the code already defines keeps the code's.
+    entries = []
+    folder = data_files.data_dir() / "factions"
+    for path in sorted(folder.glob("*/datasheet_abilities.json")) if folder.exists() else ():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for entry in data.get("abilities", []):
+            entries.append((entry["name"], entry.get("description") or ""))
+    return entries
 
 
 # Selectable options for core abilities: {ability name: {option name:

@@ -205,6 +205,21 @@ def test_matching_own_page_then_other_pages_then_near():
     assert report.unmatched == [("Test Faction", "Exorcist")]
 
 
+def test_a_chapters_version_is_priced_from_its_chapters_page():
+    # Our "Impulsor (Black Templars)" is the Black Templars page's IMPULSOR,
+    # not the Space Marines page's.
+    own = _manual(UnitEntry("IMPULSOR", [UnitCost(1, 1, 95)]), title="SPACE MARINES",
+                  slug="space-marines")
+    templars = _manual(UnitEntry("IMPULSOR", [UnitCost(1, 1, 100)]), title="BLACK TEMPLARS",
+                       slug="black-templars")
+    ours = [("Space Marines", "Impulsor"), ("Space Marines", "Impulsor (Black Templars)")]
+    found, report = unit_points.match_entries([own, templars], ours)
+    assert found[ours[0]].page.slug == "space-marines"
+    assert found[ours[1]].page.slug == "black-templars"
+    assert found[ours[1]].entry.costs[0].points == 100
+    assert report.unmatched == []
+
+
 async def _setup(client: AsyncClient, faction_id: int) -> tuple[int, int, int, int]:
     model = {
         "faction_id": faction_id, "save": 3, "toughness": 4, "oc": 2,

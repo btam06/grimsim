@@ -25,6 +25,7 @@ import argparse
 import asyncio
 import difflib
 import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -117,7 +118,18 @@ def match_entries(
         key = norm(name)
         own = by_page.get(norm(faction))
         own_entries = {norm(e.name): e for e in own.units if e.costs} if own else {}
-        if key in own_entries:
+        # A chapter's own version of a datasheet, named for it (e.g. our
+        # "Impulsor (Black Templars)"): that page's entry for the datasheet.
+        variant = re.match(r"^(.*\S)\s+\((.+)\)$", name)
+        variant_page = by_page.get(norm(variant[2])) if variant else None
+        variant_entries = (
+            {norm(e.name): e for e in variant_page.units if e.costs} if variant_page else {}
+        )
+        if variant and norm(variant[1]) in variant_entries:
+            found[(faction, name)] = Match(
+                variant_page, variant_entries[norm(variant[1])], f"from {variant_page.slug}"
+            )
+        elif key in own_entries:
             found[(faction, name)] = Match(own, own_entries[key], "exact")
         elif everywhere.get(key):
             hits = everywhere[key]
