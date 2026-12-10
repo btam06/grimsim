@@ -130,6 +130,11 @@ async def load(
     catalog = Catalog()
 
     async def rows(query):
+        # (populate_existing: rows the session already holds are read again,
+        # not kept as they were - a game reloaded with a session that's had
+        # its rows changed under it, e.g. a test's, sees the changes. Which
+        # rows it still holds depends on garbage collection.)
+        query = query.execution_options(populate_existing=True)
         return list((await session.execute(query)).scalars().unique())
 
     lists = await rows(select(ArmyList).options(*_army_options()).where(ArmyList.id.in_(list_ids)))
