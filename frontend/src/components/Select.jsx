@@ -1,4 +1,5 @@
 import ReactSelect from 'react-select'
+import { selectTheme } from '../selectTheme'
 
 const toOption = (o) => ({
   value: String(o.id),
@@ -19,6 +20,7 @@ function Select({ options, value, onChange, placeholder, isDisabled }) {
     <ReactSelect
       className="select-wrapper"
       classNamePrefix="rs"
+      theme={selectTheme}
       options={selectOptions}
       value={selected}
       onChange={(option) => onChange(option ? option.value : '')}
