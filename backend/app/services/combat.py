@@ -1364,6 +1364,13 @@ def resolve_combat(
                             attacker,
                         )
                         hazard_roll = faces[0]
+                    if hazard_failed(hazard_roll) and pre_weapon_state.get("reroll_hazard"):
+                        # A failed one re-rolled (e.g. Nightforged Battery).
+                        again = dice.randint(1, 6)
+                        result.choices.append(
+                            f"{weapon.name}: hazard roll of {hazard_roll} re-rolled: {again}"
+                        )
+                        hazard_roll = again
                     result.hazardous_rolls.append(hazard_roll)
                     weapon_result.hazardous_rolls.append(hazard_roll)
                     if hazard_failed(hazard_roll):

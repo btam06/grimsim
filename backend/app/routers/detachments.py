@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from app.db import get_session
 from app.models import Detachment, DetachmentRule, Disposition, Enhancement
 from app.schemas import DetachmentIn, DetachmentOut
+from app.seeds.factions import SUBFACTION_DETACHMENTS
 from app.services.list_building.detachment_rules import delete_rules
 from app.services.list_building.enhancements import delete_enhancements
 
@@ -21,6 +22,7 @@ def _to_out(detachment: Detachment, disposition_ids: list[int]) -> DetachmentOut
         dp=detachment.dp,
         disposition_ids=disposition_ids,
         unique_tag=detachment.unique_tag,
+        subfaction=SUBFACTION_DETACHMENTS.get(detachment.name),
     )
 
 

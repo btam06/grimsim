@@ -13,6 +13,12 @@ TARGET_MODEL_OTHER_CHARACTER = "target_model_other_character"
 MELEE_PRE_WEAPON = "melee_pre_weapon"
 PSYCHIC_ATTACK = "psychic_attack"
 
+# The calculator's Positioning: the attack's target is within range of the
+# attacking army's vowed objective (Inner Circle Task Force: Vowed Target - see
+# app/services/in_game/selected_objectives.py), and the condition reading it.
+TARGET_ON_VOWED = "target_on_vowed_objective"
+TARGET_WITHIN_VOWED = "target_within_vowed"
+
 
 def _weapon(context: dict, name: str) -> bool:
     return name in context.get("weapon_name", "").lower()
@@ -79,7 +85,14 @@ def psychic_attack(context: dict) -> bool:
     return "Psychic" in context.get("weapon_ability_names", set())
 
 
+def target_within_vowed(context: dict) -> bool:
+    # The attack's target is within range of the attacking army's vowed
+    # objective - e.g. Vowed Target's +1 to wound, Champion of the Deathwing.
+    return TARGET_ON_VOWED in context.get("attacker_positions", set())
+
+
 CONDITIONS = {
+    TARGET_WITHIN_VOWED: target_within_vowed,
     PSYCHIC_ATTACK: psychic_attack,
     CALGARS_CHAMPION_ATTACK: calgars_champion_attack,
     TARGET_MODEL_OTHER_CHARACTER: target_model_other_character,
@@ -90,3 +103,13 @@ CONDITIONS = {
     DEVASTATOR_DOCTRINE_ACTIVE: devastator_doctrine_active,
     TACTICAL_DOCTRINE_ACTIVE: tactical_doctrine_active,
 }
+
+# Seeded Condition rows: (keyword, name, description).
+ENTRIES = [
+    (
+        TARGET_WITHIN_VOWED,
+        "Target Within Vowed Objective",
+        "The attack's target is within range of the attacking army's vowed objective "
+        "(Vowed Target). Applies at every step.",
+    ),
+]

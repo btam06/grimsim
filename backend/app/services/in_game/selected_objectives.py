@@ -17,7 +17,8 @@ from app.services.list_building import enhancements as enhancement_rules
 # player select one objective marker at the start of their Command phase
 # (faction OBJECTIVE_SELECTIONS - e.g. Acquisition At Any Cost: their
 # Acquisition objective marker); it's theirs until the start of their next
-# Command phase, and the phase can't end until it's selected. A stratagem can
+# Command phase, and the phase can't end until it's selected - unless the rule
+# says they can (`optional` - e.g. Vowed Target). A stratagem can
 # make another objective one of them too, until then (game action
 # "extra_selected_objective" - e.g. Infoslave Skull).
 #
@@ -125,8 +126,8 @@ def missing(game: Game) -> list[str]:
         return []
     return [
         f"their {name} objective marker"
-        for name in configs(game, seat)
-        if own_selection(game, seat, name) is None
+        for name, config in configs(game, seat).items()
+        if not config.get("optional") and own_selection(game, seat, name) is None
     ]
 
 

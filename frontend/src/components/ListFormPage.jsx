@@ -396,6 +396,8 @@ function ListFormPage({
                     onChange={() => toggleDetachment(d.id)}
                   />
                   {d.name} (DP {d.dp})
+                  {/* (One only a list of that Chapter can take - e.g. Dark Angels.) */}
+                  {d.subfaction && <span className="hint"> · {d.subfaction} only</span>}
                 </label>
               ))}
             </div>

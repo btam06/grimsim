@@ -20,7 +20,7 @@ from app.models import (
     User,
 )
 from app.schemas import ArmyListIn, ArmyListOut, ListEligibleOut
-from app.seeds.factions import SUBFACTIONS
+from app.seeds.factions import SUBFACTION_DETACHMENTS, SUBFACTIONS
 from app.services.list_building import allies as list_building
 from app.services.list_building import enhancements as enhancement_rules
 from app.services.list_building import warlord as warlord_rules
@@ -87,6 +87,17 @@ async def _build_detachments(
             detail=f"only one {', '.join(clashing)} detachment can be taken",
         )
     return detachments
+
+
+def _check_subfaction_detachments(detachments: list[Detachment], subfaction: str | None) -> None:
+    # Detachments only a list of one Chapter (etc.) can take - e.g. Wrath of
+    # the Rock: Dark Angels.
+    for detachment in detachments:
+        needed = SUBFACTION_DETACHMENTS.get(detachment.name)
+        if needed is not None and subfaction != needed:
+            raise HTTPException(
+                status_code=400, detail=f"{detachment.name} can only be taken by a {needed} list"
+            )
 
 
 def _build_disposition(
@@ -246,6 +257,7 @@ async def create_list(payload: ArmyListIn, session: AsyncSession = Depends(get_s
     # A new list has no units yet to be its Warlord.
     await _build_warlord(session, None, payload.warlord_unit_id)
     subfaction = await _build_subfaction(session, payload.faction_id, payload.subfaction)
+    _check_subfaction_detachments(detachments, payload.subfaction)
     disposition = _build_disposition(detachments, payload.disposition_id)
 
     army_list = ArmyList(
@@ -305,6 +317,7 @@ async def update_list(
     subfaction = await _build_subfaction(
         session, payload.faction_id, payload.subfaction, list_id, detachment_names
     )
+    _check_subfaction_detachments(detachments, payload.subfaction)
     reason = await warlord_rules.ally_warlord_reason(
         session, payload.warlord_unit_id, payload.faction_id, payload.subfaction, detachment_names
     )

@@ -87,6 +87,7 @@ REROLL_DAMAGE = "reroll_damage"
 ADD_ATTACKS_9 = "add_attacks_9"
 ADD_ATTACKS_4 = "add_attacks_4"
 REROLL_ATTACKS = "reroll_attacks"
+REROLL_HAZARD = "reroll_hazard"
 
 
 def auto_pass_wound(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
@@ -245,6 +246,12 @@ def reroll_attacks(state: dict[str, Any], pending: deque[dict[str, Any]]) -> Non
     # is, if it came up below its average (e.g. Symphonic Payload). Checked
     # pre-weapon (see app/services/combat.py).
     state["reroll_attacks"] = True
+
+
+def reroll_hazard(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # A failed hazard roll for the weapon is re-rolled (e.g. Nightforged
+    # Battery). Checked pre-weapon (see app/services/combat.py).
+    state["reroll_hazard"] = True
 
 
 def plus_one_to_save(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
@@ -594,6 +601,7 @@ EFFECTS = {
     ADD_ATTACKS_9: add_attacks_9,
     ADD_ATTACKS_4: add_attacks_4,
     REROLL_ATTACKS: reroll_attacks,
+    REROLL_HAZARD: reroll_hazard,
 }
 
 

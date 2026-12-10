@@ -13,6 +13,7 @@ from app.combat_rules.conditions import (
     DEFENDER_CONTROLLING_OBJECTIVE,
     DEFENDER_IN_RANGE_OF_OBJECTIVE,
     MELEE_ATTACK,
+    PRE_WEAPON,
     RANGED_ATTACK,
     STRENGTH_EXCEEDS_TOUGHNESS,
     TARGET_MONSTER_OR_VEHICLE,
@@ -24,13 +25,17 @@ from app.combat_rules.effects import (
     ADD_EXTRA_HIT,
     AUTO_PASS_WOUND,
     FEEL_NO_PAIN_4,
+    IMPROVE_AP,
     MINUS_ONE_TO_HIT,
     MINUS_ONE_TO_WOUND,
     PLUS_ONE_STRENGTH,
     PLUS_ONE_TO_SAVE,
     PLUS_ONE_TO_WOUND,
+    PLUS_TWO_STRENGTH,
     PRECISION,
+    REROLL_ATTACKS,
     REROLL_DAMAGE,
+    REROLL_HAZARD,
     REROLL_HIT_ONES,
     REROLL_WOUND_ONES,
 )
@@ -43,6 +48,7 @@ from app.seeds.factions.space_marines.conditions import (
     DEVASTATOR_DOCTRINE_ACTIVE,
     LIGHTNING_CLAWS_WEAPON,
     TACTICAL_DOCTRINE_ACTIVE,
+    TARGET_WITHIN_VOWED,
     THUNDER_HAMMER_WEAPON,
 )
 
@@ -293,10 +299,75 @@ ENTRIES = [
         [],
         [],
     ),
+    # Dark Angels: granted by detachment rules and enhancements (see
+    # detachments.json and enhancements.json).
+    (
+        "Vowed Target",
+        "Attacks that target an enemy unit within range of your vowed objective have +1 to "
+        "wound rolls.",
+        [TARGET_WITHIN_VOWED],
+        [PLUS_ONE_TO_WOUND],
+    ),
+    (
+        "Dutiful Tenacity",
+        "Attacks that target this unit with a Strength greater than its Toughness have -1 to "
+        "wound rolls.",
+        [],
+        [],
+    ),
+    (
+        "Champion of the Deathwing",
+        "This unit's attacks that target an enemy unit within range of your vowed objective "
+        "have [SUSTAINED HITS 1].",
+        [CRITICAL_HIT, TARGET_WITHIN_VOWED],
+        [ADD_EXTRA_HIT],
+    ),
+    (
+        "Ancient Weapons",
+        "This model's melee attacks have +2 S and +1 AP.",
+        [MELEE_ATTACK],
+        [PLUS_TWO_STRENGTH, IMPROVE_AP],
+    ),
+    (
+        "Nightforged Battery",
+        "This unit can re-roll rolls to determine the A of a weapon, and Hazard rolls. (Each "
+        "weapon's Attacks roll is re-rolled if it came up below its average; a failed Hazard "
+        "roll is re-rolled.)",
+        [PRE_WEAPON],
+        [REROLL_ATTACKS, REROLL_HAZARD],
+    ),
+    (
+        "Lord of the Ravenwing",
+        "This unit can re-roll charge rolls.",
+        [],
+        [],
+    ),
+    (
+        "Singular Will",
+        "When this unit is selected to make a consolidation move, this unit can move up to "
+        "D3+3\".",
+        [],
+        [],
+    ),
+    (
+        "Tempered in Battle (Aura)",
+        "Friendly ADEPTUS ASTARTES units within 6\" of this model can re-roll Leadership "
+        "rolls.",
+        [],
+        [],
+    ),
 ]
 
 # Code-defined rules for abilities above: {ability name: [Rule, ...]}.
 RULES = {
+    "Dutiful Tenacity": [
+        Rule(
+            conditions=(STRENGTH_EXCEEDS_TOUGHNESS,),
+            effects=(MINUS_ONE_TO_WOUND,),
+            side="defender",
+            description="Attacks against it with S greater than its T are -1 to wound.",
+        ),
+    ],
     "Psychic Hood": [
         Rule(
             conditions=(PSYCHIC_ATTACK,),
@@ -599,7 +670,7 @@ SHOCK_DISEMBARK_AFTER = {"Rapid Disembarkation": ("advance",)}
 # unit re-roll its charge roll, and that make the enemy units engaged with it
 # after its charge move take a Battle-shock test - with this modifier, unless
 # they have one of these keywords.
-CHARGE_REROLLS = {"Terminatus Assault (Deathwatch)"}
+CHARGE_REROLLS = {"Terminatus Assault (Deathwatch)", "Lord of the Ravenwing"}
 AFTER_CHARGE_BATTLE_SHOCK = {"Terminatus Assault (Deathwatch)": (-1, ("IMPERIUM", "CHAOS"))}
 
 # In a game: abilities whose unit can still start an action after these moves

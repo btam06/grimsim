@@ -8,6 +8,7 @@ from app.combat_rules.effects import (
     ADD_EXTRA_HIT,
     ADD_ATTACKS_4,
     REROLL_ATTACKS,
+    REROLL_HAZARD,
     ADD_ATTACKS_9,
     ADD_ATTACKS_6,
     ADD_ATTACKS_5,
@@ -285,6 +286,11 @@ ENTRIES = [
         "Re-roll Attacks",
         "The weapon's roll for its Attacks characteristic is re-rolled if it came up below "
         "its average (checked once per weapon).",
+    ),
+    (
+        REROLL_HAZARD,
+        "Re-roll Hazard Roll",
+        "A failed hazard roll for the weapon is re-rolled (checked once per weapon).",
     ),
     (
         IMPROVE_AP,

@@ -25,8 +25,12 @@ import { createDisposition, listDispositions } from './api'
 
 const TAB_GROUPS = {
   Games: ['Games'],
-  Build: ['Lists', 'Users'],
-  Data: [
+  Build: ['Lists'],
+  Data: ['Secondary Missions', 'Primary Missions'],
+  Debug: [
+    'Checkpoints',
+    'Secondary Missions',
+    'Primary Missions',
     'Models',
     'Datasheet Abilities',
     'Dispositions',
@@ -34,10 +38,6 @@ const TAB_GROUPS = {
     'Detachments',
     'Stratagems',
     'Enhancements',
-    'Secondary Missions',
-    'Primary Missions',
-  ],
-  Debug: [
     'Weapons',
     'Units',
     'Faction Units',
@@ -48,8 +48,7 @@ const TAB_GROUPS = {
     'Options',
   ],
   Calculator: ['Calculator'],
-  ML: ['Checkpoints'],
-  Account: ['Account'],
+  Account: ['Account', 'Users'],
 }
 
 const GROUPS = Object.keys(TAB_GROUPS)
@@ -110,8 +109,8 @@ function App() {
       {tab === 'Checkpoints' && <MlPanel />}
       {tab === 'Options' && <OptionsPanel />}
       {tab === 'Users' && <UsersPanel />}
-      {tab === 'Secondary Missions' && <SecondaryMissions />}
-      {tab === 'Primary Missions' && <PrimaryMissions />}
+      {tab === 'Secondary Missions' && <SecondaryMissions editable={group === 'Debug'} />}
+      {tab === 'Primary Missions' && <PrimaryMissions editable={group === 'Debug'} />}
       {tab === 'Factions' && <FactionsPanel />}
       {tab === 'Faction Abilities' && <FactionAbilitiesPanel />}
       {tab === 'Detachments' && <DetachmentsPanel />}

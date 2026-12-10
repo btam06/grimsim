@@ -1,3 +1,5 @@
+from app.seeds.factions.space_marines.conditions import TARGET_ON_VOWED
+
 # In a game: what Space Marines detachment rules and enhancements (see
 # app/data/factions/space_marines/) do beyond the combat abilities they grant.
 # The factions package combines every faction's.
@@ -20,9 +22,23 @@ CHARGE_BONUSES = {"Death Blow": 1}
 # Angelis).
 ARRIVAL_ENHANCEMENTS = {
     "Corporeum Reliquary": {"first_round": True},
+    # Dark Angels: Thundercowl Turbines (Darkflight Pursuit) and Deathwing
+    # Assault (Wrath of the Rock) - an ingress move in its first Movement phase.
+    "Thundercowl Turbines": {"first_round": True},
+    "Deathwing Assault": {"first_round": True},
     "Beacon Angelis": {
         "keywords": ("KILL TEAM",),
         "deep_strike": True,
         "rapid_ingress_discount": 1,
     },
+}
+
+VOWED = "Vowed"
+
+# Detachment rules that have their player select an objective marker in their
+# Command phase (see app/services/in_game/selected_objectives.py) - Inner
+# Circle Task Force's Vowed Target ("you can": it's `optional`): an attack's
+# target within range of it has TARGET_ON_VOWED.
+OBJECTIVE_SELECTIONS = {
+    "Vowed Target": {"name": VOWED, "target_position": TARGET_ON_VOWED, "optional": True},
 }

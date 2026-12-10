@@ -121,6 +121,15 @@ SUBFACTIONS: dict[str, dict] = {
     if hasattr(faction.info, "SUBFACTION")
 }
 
+# Detachments only a list with one option of its faction's list selection
+# can take (info.py SUBFACTION_DETACHMENTS - e.g. Wrath of the Rock: Dark
+# Angels): {detachment name: option}.
+SUBFACTION_DETACHMENTS: dict[str, str] = {
+    name: option
+    for faction in FACTIONS
+    for name, option in getattr(faction.info, "SUBFACTION_DETACHMENTS", {}).items()
+}
+
 # Detachments whose units with certain keywords can only take that
 # detachment's enhancements (info.py EXCLUSIVE_ENHANCEMENTS - e.g. Deathwatch
 # Support's KILL TEAM units): {detachment name: (keyword, ...)}.

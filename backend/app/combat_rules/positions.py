@@ -43,6 +43,7 @@ from app.seeds.factions.adepta_sororitas.conditions import (
     TARGET_KILLED_SORORITAS,
     WITHIN_6_OF_TARGET,
 )
+from app.seeds.factions.space_marines.conditions import TARGET_ON_VOWED, TARGET_WITHIN_VOWED
 from app.seeds.factions.chaos_knights.conditions import (
     MARKED_PREY_CRITICAL_HIT,
     MARKED_PREY_TARGET,
@@ -107,6 +108,7 @@ POSITIONS = {
         "Target is within range of the attacking army's Acquisition objective marker"
     ),
     TARGET_NEAR_RECON_AUGURY: 'Target is within 12" of a friendly RECON AUGURY unit',
+    TARGET_ON_VOWED: "Target is within range of the attacking army's vowed objective",
 }
 
 # The conditions that read each position, by the side whose position it is -
@@ -176,6 +178,7 @@ POSITION_CONDITIONS = {
         "defender": set(),
     },
     TARGET_NEAR_RECON_AUGURY: {"attacker": {TARGET_SPOTTED_BY_RECON_AUGURY}, "defender": set()},
+    TARGET_ON_VOWED: {"attacker": {TARGET_WITHIN_VOWED}, "defender": set()},
 }
 
 # In a game, positions about being near friendly units, measured on the

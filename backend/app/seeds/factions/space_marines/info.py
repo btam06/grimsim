@@ -16,7 +16,11 @@ ALLY_RULES = imperial_allies(FACTION_NAME)
 SUBFACTION = {
     "label": "Chapter",
     "keyword_holders": "ADEPTUS ASTARTES",
-    "options": {"Ultramarines": "ULTRAMARINES", "Deathwatch": "DEATHWATCH"},
+    "options": {
+        "Ultramarines": "ULTRAMARINES",
+        "Deathwatch": "DEATHWATCH",
+        "Dark Angels": "DARK ANGELS",
+    },
     "allies": [{"keyword": "DEATHWATCH", "detachment": "Deathwatch Support", "points": 500}],
 }
 
@@ -24,3 +28,12 @@ SUBFACTION = {
 # detachment's enhancements and upgrades, in a list that has taken it:
 # {detachment name: (keyword, ...)} - e.g. Deathwatch Allies' KILL TEAM units.
 EXCLUSIVE_ENHANCEMENTS = {"Deathwatch Support": ("KILL TEAM",)}
+
+# Detachments only a list of one option can take ("Your army can include DARK
+# ANGELS units, but it cannot include any ADEPTUS ASTARTES units drawn from any
+# other Chapter"): {detachment name: option}.
+SUBFACTION_DETACHMENTS = {
+    "Darkflight Pursuit": "Dark Angels",
+    "Inner Circle Task Force": "Dark Angels",
+    "Wrath of the Rock": "Dark Angels",
+}

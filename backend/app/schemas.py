@@ -539,6 +539,9 @@ class DetachmentOut(BaseModel):
     dp: int
     disposition_ids: list[int]
     unique_tag: str | None = None
+    # The only option of its faction's list selection whose lists can take it
+    # (e.g. Wrath of the Rock: "Dark Angels"). Read-only.
+    subfaction: str | None = None
 
 
 PhaseName = Literal["command", "movement", "shooting", "charge", "fight"]
