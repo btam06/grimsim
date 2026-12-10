@@ -1,0 +1,18 @@
+# Production's front door (see docker-compose.prod.yml): HTTPS for
+# SITE_DOMAIN, with Let's Encrypt certificates Caddy gets and renews itself,
+# and the app at SITE_PATH (e.g. /grimsim) - the prefix stripped, so nginx
+# serves it as if at /. Anything else on the domain is a 404.
+
+{$SITE_DOMAIN} {
+	encode gzip
+
+	redir {$SITE_PATH} {$SITE_PATH}/
+
+	handle_path {$SITE_PATH}/* {
+		reverse_proxy nginx:80
+	}
+
+	handle {
+		respond 404
+	}
+}

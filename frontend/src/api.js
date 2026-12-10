@@ -1,6 +1,6 @@
 import { begin, end } from './loading'
 
-const BASE = '/api'
+const BASE = `${import.meta.env.BASE_URL}api`
 
 async function request(path, options, { quiet = false } = {}) {
   // (Counted while in flight, for the loading skull - unless it's `quiet`: a

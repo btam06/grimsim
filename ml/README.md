@@ -74,7 +74,7 @@ ml/.venv/bin/python -m ml.export ml/runs/<run>/model.pt
 
 The export is refused if numpy doesn't score actions as the PyTorch model does.
 
-When an `ml.ppo` run finishes, it is published: its model is exported and copied to the server, where it goes live as an opponent with no restart (`ml/publish.py`; see `docs/deploy.md`). Without a `deploy.env` it's only exported. Pass `--no-publish` to skip this. A run stopped part-way isn't published. To publish one by hand, run `ml/.venv/bin/python -m ml.publish ml/runs/<run>`.
+When an `ml.ppo` run finishes, its model is exported to `model.npz` for the app on this machine (`--no-export` to skip). Nothing goes to the server automatically. To put a run live there, run `ml/.venv/bin/python -m ml.publish ml/runs/<run>` (see `docs/deploy.md`): it exports, checks and copies the model, and the app offers it with no restart.
 
 ## How it works
 

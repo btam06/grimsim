@@ -12,7 +12,7 @@ from ml.export import export
 # Puts a run's model live: its checkpoint (model.pt) exported for numpy and
 # checked (ml/export.py), then copied to the server's ml/runs/<run>/ - the
 # app offers it as an opponent from the next time its list is opened, with
-# no restart. ml.ppo does this when a run finishes (--no-publish not to).
+# no restart. Only ever run by hand - training never uploads anything.
 #
 #     python -m ml.publish ml/runs/<run>
 #

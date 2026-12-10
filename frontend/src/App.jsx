@@ -58,7 +58,7 @@ function App() {
   const [tab, setTab] = useState(TAB_GROUPS[GROUPS[0]][0])
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(`${import.meta.env.BASE_URL}api/health`)
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => setHealth({ status: 'unreachable' }))

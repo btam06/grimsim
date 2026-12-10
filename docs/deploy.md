@@ -6,16 +6,17 @@ change on it, each in its own way:
 | What | How it gets there | When |
 |---|---|---|
 | Code | GitHub Actions (`.github/workflows/ci-cd.yml`): tests, then SSH to the server and `scripts/deploy/server.sh deploy <commit>` | every push to `main` that passes |
-| Trained models | `ml/publish.py`: `model.pt` exported to `model.npz`, checked, `rsync`ed to the server's `ml/runs/<run>/` | when an `ml.ppo` run finishes |
+| Trained models | `ml/publish.py`: `model.pt` exported to `model.npz`, checked, `rsync`ed to the server's `ml/runs/<run>/` | when you run `python -m ml.publish` |
 | Game data (`backend/app/data`, not committed) | `scripts/deploy/push-data.sh`: `rsync`ed to the server, backend restarted | when you run it |
 
 Production is `docker-compose.yml` plus `docker-compose.prod.yml`:
 
-- nginx is on port 80, behind a password. The app has no logins, and anyone who reached it could delete everything.
+- Caddy is on ports 80 and 443. It gets and renews HTTPS certificates for `SITE_DOMAIN` itself and serves the app at `SITE_PATH` there (`https://<SITE_DOMAIN><SITE_PATH>/`). Anything else on the domain is a 404.
+- nginx is behind Caddy, behind a password. The app has no logins, and anyone who reached it could delete everything. It's also on `127.0.0.1:8080`, for checks on the server itself.
 - The game data is mounted rather than built into the image.
 - The backend image has no PyTorch. Trained models are played with numpy (`backend/app/engine/trained.py`).
 
-The server's address is never in the repository. The pipeline gets it from GitHub secrets, and your machine gets it from `deploy.env`, which is not committed.
+The server's address and domain are never in the repository. The pipeline gets the address from GitHub secrets, your machine gets it from `deploy.env`, and the server gets its domain from its `.env`. None of these is committed.
 
 ## The server, once
 
@@ -50,7 +51,9 @@ These steps are for Debian 12 on the smallest Linode.
    ssh-keygen -t ed25519 -f grimsim-ci -N "" -C grimsim-ci
    ```
 
-4. **A firewall.** In the Linode Cloud Firewall, allow inbound traffic only on 22 (SSH) and 80 (HTTP).
+4. **A firewall.** In the Linode Cloud Firewall, allow inbound traffic only on TCP 22 (SSH), TCP 80 (HTTP, which Caddy redirects to HTTPS and uses to get certificates) and TCP and UDP 443 (HTTPS).
+
+5. **DNS.** At your registrar, point the domain at the server: an `A` record for `@` (or the subdomain you use) with the server's IPv4 address, and an `AAAA` record with its IPv6 address if you like. Caddy can only get a certificate once this resolves.
 
 ## The first upload
 
@@ -68,11 +71,13 @@ The game data (`backend/app/data`) goes up with it. The server's code is reset t
 Then on the server, in `/opt/grimsim`:
 
 ```sh
-cp .env.example .env              # and set a strong POSTGRES_PASSWORD
+cp .env.example .env              # set a strong POSTGRES_PASSWORD, SITE_DOMAIN and SITE_PATH
 docker run --rm httpd:2.4-alpine htpasswd -nbB <user> '<password>' > nginx/htpasswd
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
-curl -fsS http://127.0.0.1/api/health
+curl -fsS http://127.0.0.1:8080/api/health
 ```
+
+Then open `https://<SITE_DOMAIN><SITE_PATH>/`. If HTTPS doesn't come up, `docker compose ... logs caddy` says why (usually DNS that doesn't point here yet, or 80 closed).
 
 ## The pipeline
 
@@ -108,7 +113,7 @@ To roll back to an earlier commit, re-run that commit's workflow run in the Acti
 
 Copy `deploy.env.example` to `deploy.env` and fill it in. It uses the same host and path as the secrets.
 
-- **Models.** `ml.ppo` publishes a run's model when the run finishes, unless you pass `--no-publish`. It only does this if the run wasn't stopped part-way. The model is offered as an opponent from the next time the app's opponent list is opened, with no restart. To put an earlier run live, or retry a failed publish:
+- **Models.** Training never uploads anything. To put a run's model live, run the command below. The model is offered as an opponent from the next time the app's opponent list is opened, with no restart.
 
   ```sh
   ml/.venv/bin/python -m ml.publish ml/runs/<run>
@@ -132,6 +137,10 @@ Copy `deploy.env.example` to `deploy.env` and fill it in. It uses the same host 
 docker compose build --build-arg WITH_TORCH=true backend
 ```
 
-## Later: HTTPS
+## Changing the domain or path
 
-The site is plain HTTP on the server's IP for now, so the password crosses the network unencrypted. Once there's a domain, put Caddy in front of nginx (or swap nginx's port for Caddy's automatic HTTPS) and open 443.
+Change `SITE_DOMAIN` or `SITE_PATH` in the server's `.env`, then rebuild, since the path is built into the frontend:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```

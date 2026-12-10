@@ -20,7 +20,7 @@ main() {
   healthy() {
     # Up to about three minutes: startup runs migrations and seeding.
     for _ in $(seq 60); do
-      if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1/api/health; then
+      if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:8080/api/health; then
         return 0
       fi
       sleep 3

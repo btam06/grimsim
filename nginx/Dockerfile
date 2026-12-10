@@ -3,7 +3,9 @@ WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm install
 COPY frontend/ ./
-RUN npm run build
+# Where the app is served from (see vite.config.js).
+ARG BASE_PATH=/
+RUN BASE_PATH=$BASE_PATH npm run build
 
 FROM nginx:1.27-alpine
 COPY --from=build /app/dist /usr/share/nginx/html
