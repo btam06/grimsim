@@ -80,6 +80,24 @@ curl -fsS http://127.0.0.1:8080/api/health
 
 Then open `https://<SITE_DOMAIN><SITE_PATH>/`. If HTTPS doesn't come up, `docker compose ... logs caddy` says why (usually DNS that doesn't point here yet, or 80 closed).
 
+Last, the units' points. They're not in the game data: they're imported into the database from the Munitorum Field Manual website, so a new database has none. They're kept in the database, so deploys and restarts don't lose them. Run this again when GW updates points:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend \
+  python -m app.services.import.unit_points
+```
+
+To give your machine and the server the same points, fetch them once, save them, and import that file on both. `saves/` is mounted in the container on both:
+
+```sh
+# on your machine: fetch, save and import
+docker compose exec backend python -m app.services.import.unit_points --save /app/saves/points.json
+scp saves/points.json deploy@<server>:/opt/grimsim/saves/
+# on the server: import the same file
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend \
+  python -m app.services.import.unit_points --from-file /app/saves/points.json
+```
+
 ## The pipeline
 
 In the GitHub repository, go to Settings → Environments, create an environment called `production`, and give it these secrets:
