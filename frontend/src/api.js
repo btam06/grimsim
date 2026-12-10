@@ -504,3 +504,23 @@ export const activateAbility = (id, payload) =>
 export const getReactiveShots = (id) => request(`/games/${id}/reactive-shots`)
 export const takeReactiveShot = (id, payload) =>
   request(`/games/${id}/reactive-shots`, { method: 'POST', body: JSON.stringify(payload) })
+
+// The site's logins (basic auth, in production) - see backend/app/routers/accounts.py.
+export const getMe = () => request('/accounts/me')
+export const changeMyPassword = (password) =>
+  request('/accounts/me/password', { method: 'PUT', body: JSON.stringify({ password }) })
+export const listAccounts = () => request('/accounts')
+export const addAccount = (payload) =>
+  request('/accounts', { method: 'POST', body: JSON.stringify(payload) })
+export const setAccountPassword = (name, password) =>
+  request(`/accounts/${encodeURIComponent(name)}/password`, {
+    method: 'PUT',
+    body: JSON.stringify({ password }),
+  })
+export const setAccountAdmin = (name, admin) =>
+  request(`/accounts/${encodeURIComponent(name)}/admin`, {
+    method: 'PUT',
+    body: JSON.stringify({ admin }),
+  })
+export const removeAccount = (name) =>
+  request(`/accounts/${encodeURIComponent(name)}`, { method: 'DELETE' })

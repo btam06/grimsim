@@ -72,7 +72,8 @@ Then on the server, in `/opt/grimsim`:
 
 ```sh
 cp .env.example .env              # set a strong POSTGRES_PASSWORD, SITE_DOMAIN and SITE_PATH
-docker run --rm httpd:2.4-alpine htpasswd -nbB <user> '<password>' > nginx/htpasswd
+mkdir -p nginx/auth
+docker run --rm httpd:2.4-alpine htpasswd -nbB <user> '<password>' > nginx/auth/htpasswd
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 curl -fsS http://127.0.0.1:8080/api/health
 ```
@@ -136,6 +137,14 @@ Copy `deploy.env.example` to `deploy.env` and fill it in. It uses the same host 
 ```sh
 docker compose build --build-arg WITH_TORCH=true backend
 ```
+
+## Logins
+
+The site's password is nginx's basic auth, with the logins in `nginx/auth/htpasswd` on the server. The app's **Account** tab manages them: everyone can change their own password, and admins can add and remove logins, set others' passwords and make others admins. Changes take effect on the next request, with no restart.
+
+The admins are listed in `nginx/auth/admins`. The first time the tab is used, every login that exists then becomes an admin, which means the one you made by hand. You can't remove your own login or take away your own admin, so there's always at least one admin.
+
+If you're locked out, make a login by hand on the server as above (append with `>>`), and add its name to `nginx/auth/admins`.
 
 ## Changing the domain or path
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import AccountPanel from './components/AccountPanel'
 import AbilityPanel from './components/AbilityPanel'
 import CalculatorPanel from './components/CalculatorPanel'
 import DatasheetAbilitiesPanel from './components/DatasheetAbilitiesPanel'
@@ -48,6 +49,7 @@ const TAB_GROUPS = {
   ],
   Calculator: ['Calculator'],
   ML: ['Checkpoints'],
+  Account: ['Account'],
 }
 
 const GROUPS = Object.keys(TAB_GROUPS)
@@ -102,6 +104,7 @@ function App() {
         </nav>
       )}
 
+      {tab === 'Account' && <AccountPanel />}
       {tab === 'Calculator' && <CalculatorPanel />}
       {tab === 'Games' && <GamesPanel />}
       {tab === 'Checkpoints' && <MlPanel />}

@@ -8,6 +8,7 @@ from app.db import async_session, engine
 from app.engine import context, store
 from app.models import Base
 from app.routers import (
+    accounts,
     agent,
     base_sizes,
     combat,
@@ -96,6 +97,7 @@ app.include_router(wargear_abilities.router)
 app.include_router(units.router)
 app.include_router(lists.router)
 app.include_router(users.router)
+app.include_router(accounts.router)
 app.include_router(missions.secondary_router)
 app.include_router(missions.primary_router)
 app.include_router(games.router)

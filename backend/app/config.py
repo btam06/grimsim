@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # How long a game no request uses stays in memory, in minutes (see
     # app/engine/store.py).
     idle_minutes: float = 10
+    # Where nginx's basic-auth logins are (htpasswd, and admins), for the
+    # Account tab (see app/services/accounts.py). Unset: none to manage.
+    auth_dir: str | None = None
 
     class Config:
         env_file = ".env"
