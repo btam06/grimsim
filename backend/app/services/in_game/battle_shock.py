@@ -28,8 +28,9 @@ from app.services.in_game import casualties, deployment
 # Rules that change this: a unit's Leadership can be worsened (Harbingers of
 # Dread's auras - see app/seeds/factions/chaos_knights/dread.py), Dismay adds units to the
 # Battle-shock step, Delirium makes a failed test cost D3 mortal wounds;
-# Voices in the Code makes enemy units in Engagement Range test at the start
-# of the Fight phase, and Executioner makes those near a unit it destroys
+# Voices in the Code (datasheet_abilities FIGHT_START_BATTLE_SHOCK) makes
+# enemy units in Engagement Range test at the start of the Fight phase, and
+# Executioner makes those near a unit it destroys
 # test; a Super-heavy Walker crossing a ruin wall can be Battle-shocked
 # outright (see `battle_shock_outright`).
 #
@@ -38,7 +39,6 @@ from app.services.in_game import casualties, deployment
 # on Insane Bravery. The game doesn't move on while a test is pending.
 
 BATTLE_SHOCK_STEP = "battle_shock_step"
-VOICES_IN_THE_CODE = "Voices in the Code"
 EXECUTIONER = "Executioner"
 EXECUTIONER_RANGE = 3.0
 ENGAGEMENT_RANGE = 2.0
@@ -282,8 +282,9 @@ def _test_if_able(game: Game, unit: Unit, reason: str, modifier: int = 0) -> Non
 
 
 def start_of_fight(game: Game) -> None:
-    # The start of the Fight phase: Voices in the Code - each enemy unit
-    # within Engagement Range of a unit with it takes a Battle-shock test.
+    # The start of the Fight phase: each enemy unit within Engagement Range of
+    # a unit with an ability in FIGHT_START_BATTLE_SHOCK (e.g. Voices in the
+    # Code, Terrifying Monstrosity) takes a Battle-shock test.
     from app.services.in_game.deployment import gap
 
     placed = deployment.positions(game)
@@ -293,11 +294,9 @@ def start_of_fight(game: Game) -> None:
         for u in deployment.deployable_units(p)
         if deployment.is_deployed(u, placed)
     ]
-    # (And the abilities in FIGHT_START_BATTLE_SHOCK - e.g. Terrifying
-    # Monstrosity.)
     from app.seeds import datasheet_abilities
 
-    names = {VOICES_IN_THE_CODE} | datasheet_abilities.FIGHT_START_BATTLE_SHOCK
+    names = datasheet_abilities.FIGHT_START_BATTLE_SHOCK
     auras = datasheet_abilities.FIGHT_START_BATTLE_SHOCK_AURAS
 
     def aura_on(seat: int, unit: Unit) -> str | None:

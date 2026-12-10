@@ -1,3 +1,5 @@
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faPencil, faScroll } from '@fortawesome/free-solid-svg-icons'
 import { useEffect, useState } from 'react'
 import {
   createList,
@@ -6,6 +8,7 @@ import {
   listDispositions,
   updateList,
 } from '../api'
+import CodexView from './CodexView'
 import DatasheetDialog from './DatasheetDialog'
 import Field from './Field'
 import Select from './Select'
@@ -94,6 +97,13 @@ function ListFormPage({
   const [dispositions, setDispositions] = useState([])
   // The unit whose datasheet is open.
   const [datasheetUnit, setDatasheetUnit] = useState(null)
+  // Whether it was opened from the codex (just the datasheet, without the
+  // units attached to that one).
+  const [fromCodex, setFromCodex] = useState(false)
+  // The list being edited shown as its form and units ('edit' - the
+  // Retracta tab) or as its codex ('codex').
+  const [view, setView] = useState('edit')
+  const codex = Boolean(editingList) && view === 'codex'
   useEffect(() => {
     listDispositions()
       .then(setDispositions)
@@ -165,7 +175,13 @@ function ListFormPage({
   const wargearName = (id) => wargear.find((g) => g.id === id)?.name ?? `#${id}`
   const factionUnitName = (id) => factionUnits.find((fu) => fu.id === id)?.name ?? `#${id}`
   // The open unit's datasheet shows its attached leaders' too.
-  const datasheetAttached = datasheetUnit ? attachedTo(datasheetUnit) : []
+  const datasheetAttached = datasheetUnit && !fromCodex ? attachedTo(datasheetUnit) : []
+  // The codex: every unit (attached ones too), by battlefield role, then by
+  // datasheet name.
+  const categoryOrder = [...UNIT_CATEGORIES.map((c) => c.label), 'Other']
+  const codexUnits = alphabetical(unitsInThisList).sort(
+    (a, b) => categoryOrder.indexOf(categoryOf(a)) - categoryOrder.indexOf(categoryOf(b))
+  )
   const enhancementLabel = (id) => {
     const enhancement = enhancements.find((e) => e.id === id)
     return enhancement ? `${enhancement.name} (+${enhancement.points} pts)` : `#${id}`
@@ -174,7 +190,12 @@ function ListFormPage({
   // to it (each its own entry, under it).
   const renderUnit = (u) => (
     <li key={u.id}>
-      <DatasheetButton onClick={() => setDatasheetUnit(u)} />
+      <DatasheetButton
+        onClick={() => {
+          setFromCodex(false)
+          setDatasheetUnit(u)
+        }}
+      />
       {factionUnitName(u.faction_unit_id)} — {u.points}pts
       {u.upgrade_id !== null && ` — Upgrade: ${enhancementLabel(u.upgrade_id)}`}
       {u.unit_models.length > 0 && (
@@ -282,110 +303,131 @@ function ListFormPage({
 
   return (
     <section>
-      <h2>{editingList ? `Edit List #${editingList.id}` : 'Add List'}</h2>
-      {error && <p className="error">{error}</p>}
-      <form onSubmit={handleSubmit}>
-        <Field label="Name">
-          <input
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            required
-          />
-        </Field>
-        <Field label="Owner">
-          <Select
-            options={[{ id: '', name: 'No owner' }, ...users]}
-            value={form.user_id}
-            onChange={(user_id) => setForm({ ...form, user_id })}
-          />
-        </Field>
-        <Field label="Points Limit">
-          <Select
-            options={POINTS_LIMIT_OPTIONS}
-            value={form.points_limit}
-            onChange={(points_limit) => setForm({ ...form, points_limit })}
-          />
-        </Field>
-        <Field label="Faction">
-          <Select
-            options={factions}
-            value={form.faction_id}
-            onChange={handleFactionChange}
-            placeholder="Select faction"
-          />
-        </Field>
-        {selectedFaction?.subfactions?.length > 0 && (
-          <Field label={selectedFaction.subfaction_label}>
-            <Select
-              options={[
-                { id: '', name: 'None' },
-                ...selectedFaction.subfactions.map((name) => ({ id: name, name })),
-              ]}
-              value={form.subfaction}
-              onChange={(subfaction) => setForm({ ...form, subfaction })}
-            />
-          </Field>
-        )}
-        {editingList && (
-          // Its WARLORD: one of its CHARACTER units (checked when it's saved).
-          <Field label="Warlord">
-            <Select
-              options={[
-                { id: '', name: 'No Warlord' },
-                ...unitsInThisList.filter(isCharacter).map((u) => ({
-                  id: String(u.id),
-                  name: `${factionUnitName(u.faction_unit_id)} — ${u.points}pts`,
-                })),
-              ]}
-              value={form.warlord_unit_id}
-              onChange={(warlord_unit_id) => setForm({ ...form, warlord_unit_id })}
-            />
-          </Field>
-        )}
-        <div className="checkbox-group">
-          Detachments
-          {detachmentOptionsForFaction.length === 0 && (
-            <p className="hint">Select a faction to see its detachments</p>
-          )}
-          <div className="checkbox-grid">
-            {detachmentOptionsForFaction.map((d) => (
-              <label key={d.id} className="checkbox-field">
-                <input
-                  type="checkbox"
-                  checked={form.detachment_ids.includes(d.id)}
-                  onChange={() => toggleDetachment(d.id)}
-                />
-                {d.name} (DP {d.dp})
-              </label>
-            ))}
-          </div>
+      <h2>{editingList ? `Edit ${editingList.name || `List #${editingList.id}`}` : 'Add List'}</h2>
+      {editingList && (
+        <div className="tabs subtabs list-view-tabs">
+          <button
+            type="button"
+            className={view === 'edit' ? 'active' : ''}
+            onClick={() => setView('edit')}
+          >
+            <FontAwesomeIcon icon={faPencil} /> Retracta
+          </button>
+          <button
+            type="button"
+            className={view === 'codex' ? 'active' : ''}
+            onClick={() => setView('codex')}
+          >
+            <FontAwesomeIcon icon={faScroll} /> Codex
+          </button>
         </div>
-        {dispositionOptions.length > 0 && (
-          // Its disposition: one its detachments offer (games use it).
-          <Field label="Disposition">
-            <Select
-              options={[
-                {
-                  id: '',
-                  name: dispositionOptions.length === 1 ? dispositionOptions[0].name : 'Choose one',
-                },
-                ...(dispositionOptions.length > 1 ? dispositionOptions : []),
-              ]}
-              value={dispositionOptions.length === 1 ? '' : form.disposition_id}
-              onChange={(disposition_id) => setForm({ ...form, disposition_id })}
-              isDisabled={dispositionOptions.length === 1}
+      )}
+      {error && <p className="error">{error}</p>}
+      {!codex && (
+        <form onSubmit={handleSubmit}>
+          <Field label="Name">
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
             />
           </Field>
-        )}
-        <button type="submit">{editingList ? 'Save Changes' : 'Add List'}</button>
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </form>
+          <Field label="Owner">
+            <Select
+              options={[{ id: '', name: 'No owner' }, ...users]}
+              value={form.user_id}
+              onChange={(user_id) => setForm({ ...form, user_id })}
+            />
+          </Field>
+          <Field label="Points Limit">
+            <Select
+              options={POINTS_LIMIT_OPTIONS}
+              value={form.points_limit}
+              onChange={(points_limit) => setForm({ ...form, points_limit })}
+            />
+          </Field>
+          <Field label="Faction">
+            <Select
+              options={factions}
+              value={form.faction_id}
+              onChange={handleFactionChange}
+              placeholder="Select faction"
+            />
+          </Field>
+          {selectedFaction?.subfactions?.length > 0 && (
+            <Field label={selectedFaction.subfaction_label}>
+              <Select
+                options={[
+                  { id: '', name: 'None' },
+                  ...selectedFaction.subfactions.map((name) => ({ id: name, name })),
+                ]}
+                value={form.subfaction}
+                onChange={(subfaction) => setForm({ ...form, subfaction })}
+              />
+            </Field>
+          )}
+          {editingList && (
+            // Its WARLORD: one of its CHARACTER units (checked when it's saved).
+            <Field label="Warlord">
+              <Select
+                options={[
+                  { id: '', name: 'No Warlord' },
+                  ...unitsInThisList.filter(isCharacter).map((u) => ({
+                    id: String(u.id),
+                    name: `${factionUnitName(u.faction_unit_id)} — ${u.points}pts`,
+                  })),
+                ]}
+                value={form.warlord_unit_id}
+                onChange={(warlord_unit_id) => setForm({ ...form, warlord_unit_id })}
+              />
+            </Field>
+          )}
+          <div className="checkbox-group">
+            Detachments
+            {detachmentOptionsForFaction.length === 0 && (
+              <p className="hint">Select a faction to see its detachments</p>
+            )}
+            <div className="checkbox-grid">
+              {detachmentOptionsForFaction.map((d) => (
+                <label key={d.id} className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={form.detachment_ids.includes(d.id)}
+                    onChange={() => toggleDetachment(d.id)}
+                  />
+                  {d.name} (DP {d.dp})
+                </label>
+              ))}
+            </div>
+          </div>
+          {dispositionOptions.length > 0 && (
+            // Its disposition: one its detachments offer (games use it).
+            <Field label="Disposition">
+              <Select
+                options={[
+                  {
+                    id: '',
+                    name:
+                      dispositionOptions.length === 1 ? dispositionOptions[0].name : 'Choose one',
+                  },
+                  ...(dispositionOptions.length > 1 ? dispositionOptions : []),
+                ]}
+                value={dispositionOptions.length === 1 ? '' : form.disposition_id}
+                onChange={(disposition_id) => setForm({ ...form, disposition_id })}
+                isDisabled={dispositionOptions.length === 1}
+              />
+            </Field>
+          )}
+          <button type="submit">{editingList ? 'Save Changes' : 'Add List'}</button>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </form>
+      )}
 
       {editingList && (
         <>
-          <h3>Units</h3>
+          {!codex && <h3>Units</h3>}
           <p className={totalPoints > pointsLimit ? 'error' : 'game-totals'}>
             <strong>{totalPoints}</strong> / {pointsLimit} pts
             {extraPoints > 0 && (
@@ -396,15 +438,31 @@ function ListFormPage({
             )}
             {totalPoints > pointsLimit && ` — ${totalPoints - pointsLimit} pts over`}
           </p>
-          <button type="button" onClick={() => onAddUnit(editingList.id)}>
-            + Add Unit
-          </button>
-          {unitGroups.map((group) => (
-            <div key={group.label}>
-              <h4>{group.label}</h4>
-              <ul>{group.units.map(renderUnit)}</ul>
-            </div>
-          ))}
+          {!codex && (
+            <button type="button" onClick={() => onAddUnit(editingList.id)}>
+              + Add Unit
+            </button>
+          )}
+          {codex ? (
+            <CodexView
+              units={codexUnits}
+              factionUnits={factionUnits}
+              models={models}
+              weapons={weapons}
+              wargear={wargear}
+              onOpen={(u) => {
+                setFromCodex(true)
+                setDatasheetUnit(u)
+              }}
+            />
+          ) : (
+            unitGroups.map((group) => (
+              <div key={group.label}>
+                <h4>{group.label}</h4>
+                <ul>{group.units.map(renderUnit)}</ul>
+              </div>
+            ))
+          )}
         </>
       )}
       <DatasheetDialog

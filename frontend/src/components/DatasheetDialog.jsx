@@ -12,7 +12,7 @@ import { DatasheetContent } from './UnitDatasheet'
 // What a datasheet needs besides the unit's models, weapons and wargear -
 // fetched the first time one is opened, then kept.
 let lookups = null
-const loadLookups = () => {
+export const loadLookups = () => {
   lookups ??= Promise.all([
     listWeaponAbilities(),
     listDatasheetAbilities(),

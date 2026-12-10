@@ -1176,6 +1176,11 @@ CANNOT_BE_WARLORD = {"Sydonian Sentinel"}
 # app/services/in_game/battle_shock.py after_shooting).
 AFTER_SHOOTING_BATTLE_SHOCK = {"Dread Snipers": 0}
 
+# In a game: at the start of the Fight phase, each enemy unit within
+# Engagement Range of a unit with one takes a Battle-shock test (see
+# app/services/in_game/battle_shock.py start_of_fight).
+FIGHT_START_BATTLE_SHOCK = {"Voices in the Code"}
+
 # While leading a unit: +n OC for the models in it (see
 # app/services/in_game/objectives.py).
 LEADING_OC = {"Seekers of Divine Arcana": 1}

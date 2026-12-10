@@ -1675,3 +1675,74 @@ section .app-dialog form {
 .ml-table tr.ml-all td {
   font-weight: bold;
 }
+
+/* A list's codex (CodexView): a box per datasheet, opening its datasheet. */
+.codex {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.codex-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #8886;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.codex-box:hover,
+.codex-box:focus-visible {
+  border-color: #3b82f6;
+  background: #3b82f611;
+}
+
+.codex-box__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.codex-box__header > span {
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
+.codex-box__model {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid #8883;
+}
+
+.codex-box__model-name {
+  font-weight: 600;
+}
+
+.codex-box__stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.codex-box__gear {
+  font-size: 0.82rem;
+}
+
+.tabs.subtabs.list-view-tabs {
+  margin: -0.25rem 0 1rem;
+}
+
+.codex-box__phases {
+  display: flex;
+  gap: 0.45rem;
+  opacity: 0.85;
+}

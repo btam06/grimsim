@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 from app.db import get_session
 from app.models import Condition, DatasheetAbility, Effect
 from app.schemas import DatasheetAbilityIn, DatasheetAbilityOut
+from app.seeds import ability_timings
 from app.seeds import datasheet_abilities as datasheet_ability_seeds
 
 router = APIRouter(prefix="/datasheet-abilities", tags=["datasheet-abilities"])
@@ -25,6 +26,9 @@ def _to_out(ability: DatasheetAbility) -> DatasheetAbilityOut:
             if option.description
         },
         calculator_notes=datasheet_ability_seeds.calculator_notes(ability.name),
+        timings=[
+            {"phase": phase, "turn": turn} for phase, turn in ability_timings.timings(ability.name)
+        ],
     )
 
 

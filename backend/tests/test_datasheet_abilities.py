@@ -148,3 +148,17 @@ async def test_datasheet_abilities_show_calculator_notes_and_option_descriptions
     canticles = abilities["Canticles of the Omnissiah"]
     assert set(canticles["rule_option_descriptions"]) == set(canticles["rule_options"])
     assert "BATTLELINE" in canticles["rule_option_descriptions"]["Mantra of Discipline"]
+
+
+
+async def test_abilities_say_when_theyre_used(client: AsyncClient):
+    # Each ability's timings (app/seeds/ability_timings.py): Canticles of the
+    # Omnissiah (picked in the Command phase), Strategic Commander (+1CP at
+    # the start of the battle round); none for one without a set time.
+    for name in ("Canticles of the Omnissiah", "Strategic Commander", "Stealth"):
+        response = await client.post("/datasheet-abilities", json={"name": name})
+        assert response.status_code == 201, response.text
+    by_name = {a["name"]: a for a in (await client.get("/datasheet-abilities")).json()}
+    assert by_name["Canticles of the Omnissiah"]["timings"] == [{"phase": "command", "turn": "own"}]
+    assert by_name["Strategic Commander"]["timings"] == [{"phase": "round_start", "turn": "any"}]
+    assert by_name["Stealth"]["timings"] == []

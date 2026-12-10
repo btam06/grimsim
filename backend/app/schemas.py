@@ -486,6 +486,13 @@ class DatasheetAbilityIn(BaseModel):
     effect_ids: list[int] = []
 
 
+class AbilityTimingOut(BaseModel):
+    # A phase (or "pre_battle", "round_start", "turn_end", "any") and whose
+    # turn: "own", "opponent" or "any".
+    phase: str
+    turn: str
+
+
 class DatasheetAbilityOut(BaseModel):
     id: int
     name: str
@@ -500,6 +507,9 @@ class DatasheetAbilityOut(BaseModel):
     rule_option_descriptions: dict[str, str] = {}
     # How the calculator handles the ability, where that needs saying.
     calculator_notes: list[str] = []
+    # When it happens, if at a set time - each phase and whose turn (see
+    # app/seeds/ability_timings.py). Read-only.
+    timings: list[AbilityTimingOut] = []
 
 
 class DispositionIn(BaseModel):
