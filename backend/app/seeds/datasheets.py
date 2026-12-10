@@ -101,8 +101,10 @@ class Datasheet:
     composition: tuple[CompositionSpec, ...] = ()
     wargear_options: tuple[OptionSpec, ...] = ()
     # The datasheets a leader or support datasheet can be attached to ("This
-    # model can be attached to the following units: ..."), by name.
-    leads: tuple[str, ...] = ()
+    # model can be attached to the following units: ..."): by name, or - for
+    # an entry like "IMPERIUM BATTLELINE INFANTRY" - by keywords (a
+    # frozenset: every datasheet, in any faction, whose models all have them).
+    leads: tuple[str | frozenset[str], ...] = ()
 
 
 def _weapon(data: dict) -> WeaponSpec:
@@ -173,13 +175,25 @@ def _option(data: dict) -> OptionSpec:
     )
 
 
+def _lead(entry) -> str | frozenset[str]:
+    # A `leads` entry: a datasheet's name, or {"keywords": [...]}.
+    if isinstance(entry, str):
+        return entry
+    if (
+        isinstance(entry, dict) and set(entry) == {"keywords"} and entry["keywords"]
+        and all(isinstance(k, str) for k in entry["keywords"])
+    ):
+        return frozenset(entry["keywords"])
+    raise ValueError(f"leads: {entry!r} isn't a datasheet name or {{\"keywords\": [...]}}")
+
+
 def _datasheet(sheet: dict) -> Datasheet:
     found = Datasheet(
         name=sheet["name"],
         models=tuple(_model(m) for m in sheet["models"]),
         composition=tuple(_composition(c) for c in sheet.get("composition", ())),
         wargear_options=tuple(_option(o) for o in sheet.get("wargear_options", ())),
-        leads=tuple(sheet.get("leads", ())),
+        leads=tuple(_lead(entry) for entry in sheet.get("leads", ())),
     )
     names = {m.name for m in found.models}
     for part in (*found.composition, *found.wargear_options):

@@ -1002,6 +1002,12 @@ async def seed_loadouts(session: AsyncSession) -> None:
     }
     changed = False
     leads: dict[str, set[str]] = defaultdict(set)
+    # Leads by keywords (e.g. IMPERIUM BATTLELINE INFANTRY), and the keywords
+    # every model of each datasheet has: by (faction id, name), and by name
+    # for a copy with no data of its own in its faction.
+    keyword_leads: dict[str, set[frozenset[str]]] = defaultdict(set)
+    sheet_keywords: dict[tuple[int, str], frozenset[str]] = {}
+    keywords_by_name: dict[str, frozenset[str]] = {}
     for faction in FACTIONS:
         faction_id = faction_ids.get(faction.info.FACTION_NAME)
         if faction_id is None:
@@ -1022,7 +1028,13 @@ async def seed_loadouts(session: AsyncSession) -> None:
             elif (row.models, row.composition, row.options) != (models, composition, options):
                 row.models, row.composition, row.options = models, composition, options
                 changed = True
-            leads[datasheet.name] |= set(datasheet.leads)
+            leads[datasheet.name] |= {e for e in datasheet.leads if isinstance(e, str)}
+            keyword_leads[datasheet.name] |= {e for e in datasheet.leads if not isinstance(e, str)}
+            common = frozenset.intersection(
+                *(frozenset(m.keywords) for m in datasheet.models)
+            ) if datasheet.models else frozenset()
+            sheet_keywords[(faction_id, datasheet.name)] = common
+            keywords_by_name.setdefault(datasheet.name, common)
 
     # The datasheets each leader or support datasheet can lead: in every
     # faction with both (an allied copy of a datasheet too). Links are only
@@ -1037,5 +1049,19 @@ async def seed_loadouts(session: AsyncSession) -> None:
                 session.add(LeaderBodyguard(leader_id=leader_id, bodyguard_id=bodyguard_id))
                 linked.add((leader_id, bodyguard_id))
                 changed = True
+    # By keywords: every datasheet with them, in any faction - e.g. an
+    # Imperial Agents leader an Assigned Agent in another Imperium army
+    # leading that army's BATTLELINE INFANTRY.
+    for (faction_id, name), leader_id in units.items():
+        for wanted in keyword_leads.get(name, ()):
+            for key, bodyguard_id in units.items():
+                found = sheet_keywords.get(key, keywords_by_name.get(key[1], frozenset()))
+                if (
+                    bodyguard_id != leader_id and wanted <= found
+                    and (leader_id, bodyguard_id) not in linked
+                ):
+                    session.add(LeaderBodyguard(leader_id=leader_id, bodyguard_id=bodyguard_id))
+                    linked.add((leader_id, bodyguard_id))
+                    changed = True
     if changed:
         await session.commit()

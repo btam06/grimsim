@@ -260,6 +260,16 @@ only added; ones made in the app stay.
  "leads": ["Hastarii Exterminators", "Hastarii Fusiliers", "Skitarii Rangers", "Skitarii Vanguard"]}
 ```
 
+An entry can also be keywords, for a line like "IMPERIUM BATTLELINE
+INFANTRY": `{"keywords": ["IMPERIUM", "BATTLELINE", "INFANTRY"]}`. It links
+every datasheet whose models all have those keywords, in any faction, so an
+Assigned Agent can lead its host army's units.
+
+```json
+{"name": "Inquisitor Draxus", "models": [...],
+ "leads": ["Aquila Kill Team", {"keywords": ["IMPERIUM", "BATTLELINE", "INFANTRY"]}, "Vigilant Squad"]}
+```
+
 ## `stratagems.json`
 
 Core stratagems (`"core": true`, usable by any army) and detachment

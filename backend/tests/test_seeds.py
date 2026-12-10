@@ -1481,6 +1481,92 @@ async def test_seed_links_leaders_to_the_datasheets_they_lead(session, monkeypat
     assert (ids["Test Walker"], ids["Test Squad"]) in links
 
 
+def _one_model_sheet(name, keywords):
+    return {
+        "name": name,
+        "models": [{
+            "name": name, "movement": 6, "toughness": 3, "save": 4, "wounds": 2,
+            "leadership": 7, "oc": 1, "base_size": "32mm", "keywords": keywords,
+            "weapons": [{
+                "name": "Test Blade", "weapon_type": "melee", "attacks": "1", "skill": 4,
+                "strength": 3, "ap": 0, "damage": "1", "default": True,
+            }],
+        }],
+    }
+
+
+async def test_seed_links_leaders_by_keywords_in_any_faction(session, monkeypatch, tmp_path):
+    # A `leads` entry of keywords ("IMPERIUM BATTLELINE INFANTRY") links every
+    # datasheet whose models all have them - another faction's too (e.g. an
+    # Assigned Agent's host army).
+    import json
+    import shutil
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from app.models import Faction, FactionUnit, LeaderBodyguard
+    from app.seeds import data_files, run_all
+
+    data = tmp_path / "data"
+    shutil.copytree(Path(__file__).parent / "fixtures" / "data", data)
+    monkeypatch.setattr(data_files, "DATA_DIR", data)
+    admech = data / "factions" / "adeptus_mechanicus"
+    sheets = json.loads((admech / "datasheets.json").read_text())
+    leader = _one_model_sheet("Test Leader", ["INFANTRY", "CHARACTER"])
+    leader["leads"] = [{"keywords": ["BATTLELINE", "INFANTRY"]}]
+    sheets["datasheets"] += [leader, _one_model_sheet("Test Line", ["INFANTRY", "BATTLELINE"])]
+    (admech / "datasheets.json").write_text(json.dumps(sheets))
+    units = json.loads((admech / "units.json").read_text())
+    units["units"] += ["Test Leader", "Test Line"]
+    (admech / "units.json").write_text(json.dumps(units))
+    orks = data / "factions" / "orks"
+    keywords = json.loads((orks / "keywords.json").read_text())
+    keywords["keywords"].append("BATTLELINE")
+    (orks / "keywords.json").write_text(json.dumps(keywords))
+    (orks / "datasheets.json").write_text(json.dumps({
+        "faction": "Orks", "datasheets": [_one_model_sheet("Test Boyz", ["INFANTRY", "BATTLELINE"])],
+    }))
+    await run_all(session)
+
+    ids = {
+        (faction, name): unit_id
+        for faction, name, unit_id in (
+            await session.execute(
+                select(Faction.name, FactionUnit.name, FactionUnit.id).join(FactionUnit.faction)
+            )
+        ).all()
+    }
+    leader_id = ids[("Adeptus Mechanicus", "Test Leader")]
+    led = {
+        bodyguard_id
+        for (bodyguard_id,) in (
+            await session.execute(
+                select(LeaderBodyguard.bodyguard_id).where(LeaderBodyguard.leader_id == leader_id)
+            )
+        ).all()
+    }
+    assert ids[("Adeptus Mechanicus", "Test Line")] in led
+    assert ids[("Orks", "Test Boyz")] in led
+    # (Test Squad's sergeant isn't BATTLELINE; Test Walker has no data.)
+    assert ids[("Adeptus Mechanicus", "Test Squad")] not in led
+    assert ids[("Adeptus Mechanicus", "Test Walker")] not in led
+
+
+def test_datasheet_leads_entry_must_be_a_name_or_keywords():
+    import pytest
+
+    from app.seeds import datasheets as datasheet_data
+
+    assert datasheet_data._lead("Test Squad") == "Test Squad"
+    assert datasheet_data._lead({"keywords": ["BATTLELINE", "INFANTRY"]}) == frozenset(
+        {"BATTLELINE", "INFANTRY"}
+    )
+    for bad in ({"keywords": []}, {"names": ["X"]}, 3):
+        with pytest.raises(ValueError):
+            datasheet_data._lead(bad)
+
+
 async def test_seed_effects_renames_old_keywords_in_place(session: AsyncSession):
     from app.seeds import effects as effect_seeds
 
