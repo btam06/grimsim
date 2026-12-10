@@ -124,7 +124,9 @@ def actions(game: Game, units: dict) -> list[Choice]:
     for unit in g._condemnation_out(game).units:
         for target in unit.targets:
             add(Choice("condemn", seat_of(unit.unit_id),
-                       f"Condemnatory Psalms: {unit.name} condemns {target.name}",
+                       f"{unit.ability or 'Condemnatory Psalms'}: {unit.name} "
+                       f"{'analyses' if unit.ability == 'Enhanced Augurs' else 'condemns'} "
+                       f"{target.name}",
                        {"unit_id": unit.unit_id, "target_unit_id": target.unit_id}))
     for unit in g._judgement_out(game).units:
         for target in unit.targets:

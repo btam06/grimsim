@@ -2335,12 +2335,14 @@ class HagiomnifexIn(BaseModel):
 
 
 class CondemnationUnitOut(BaseModel):
-    # A unit with Condemnatory Psalms (Chorus of Condemnation): the enemy
-    # units it could condemn now (or why none), and those condemned.
+    # A unit with Condemnatory Psalms (Chorus of Condemnation) or Enhanced
+    # Augurs (Cohort Acquisitus) - `ability`: the enemy units it could condemn
+    # or analyse now (or why none).
     unit_id: int
     name: str
     reason: str | None = None
     targets: list[UnitIdNameOut] = []
+    ability: str | None = None
 
 
 class JudgementOut(BaseModel):
@@ -2439,7 +2441,7 @@ class RelicsIn(BaseModel):
 
 class CondemnationOut(BaseModel):
     units: list[CondemnationUnitOut] = []
-    # The enemy units condemned now (+3" detection range).
+    # The enemy units condemned or analysed now (+3" detection range each).
     condemned: list[UnitIdNameOut] = []
 
 

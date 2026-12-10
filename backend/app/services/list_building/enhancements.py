@@ -437,6 +437,15 @@ def granted_datasheet_abilities(unit: Unit) -> list[DatasheetAbility]:
     ]
 
 
+def model_granted_datasheet_abilities(unit: Unit, unit_model: UnitModel) -> list[DatasheetAbility]:
+    # The datasheet abilities one model gains from its unit's enhancements and
+    # upgrade (a "bearer" grant: only the bearer's).
+    return [
+        grant.datasheet_ability
+        for grant in _grants_reaching(unit, unit_model, lambda e: e.datasheet_ability_grants)
+    ]
+
+
 async def delete_enhancements(session: AsyncSession, ids: list[int]) -> None:
     # Deletes enhancements, first taking them off any models and units that
     # have them. Doesn't commit.

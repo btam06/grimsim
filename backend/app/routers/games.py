@@ -225,7 +225,7 @@ from app.seeds.factions.adepta_sororitas.conditions import (
     WITHIN_6_OF_TARGET,
 )
 from app.seeds.factions.adeptus_mechanicus import fire_support, vengeance
-from app.seeds.factions.adeptus_mechanicus.conditions import VENGEANCE
+from app.seeds.factions.adeptus_mechanicus.conditions import TARGET_NEAR_RECON_AUGURY, VENGEANCE
 from app.services.in_game import rally as rally_service
 from app.services.in_game import reactive_move as reactive_move_service
 from app.services.in_game import surge as surge_service
@@ -977,6 +977,14 @@ def _attacker_positions(
     # It, or its target, within range of objectives its player selected
     # (e.g. Acquisition At Any Cost).
     found += selected_objectives_service.attacker_positions(game, unit, target)
+    # Its target within 12" of one of its army's RECON AUGURY units (Cohort
+    # Acquisitus: Defect Scrutiny).
+    from app.seeds.factions.adeptus_mechanicus import cohort_acquisitus
+
+    if cohort_acquisitus.target_near_recon_augury(
+        game, deployment_service.owner(game, unit).seat, target
+    ):
+        found.append(TARGET_NEAR_RECON_AUGURY)
     return found + _near_friendly(game, unit)
 
 
@@ -3179,7 +3187,8 @@ async def use_hagiomnifex(
     return _hagiomnifex_out(game)
 
 
-# --- Condemnatory Psalms (see app/seeds/factions/adepta_sororitas/condemnation.py) ---
+# --- Condemnatory Psalms and Enhanced Augurs (see
+# app/seeds/factions/adepta_sororitas/condemnation.py) ---
 
 
 def _condemnation_out(game: Game) -> CondemnationOut:
@@ -3198,6 +3207,7 @@ def _condemnation_out(game: Game) -> CondemnationOut:
                     name=unit.label,
                     reason=reason or (None if targets else 'no visible enemy unit within 12"'),
                     targets=[UnitIdNameOut(unit_id=t.id, name=t.label) for t in targets],
+                    ability=condemnation.ability(game, unit),
                 )
             )
     condemned = [
@@ -3216,7 +3226,8 @@ async def get_condemnation(game_id: int, session: AsyncSession = Depends(get_ses
 
 @router.post("/{game_id}/condemnation", response_model=CondemnationOut)
 async def condemn(game_id: int, payload: CondemnIn, session: AsyncSession = Depends(get_session)):
-    # Condemnatory Psalms: the unit condemns a visible enemy unit within 12".
+    # Condemnatory Psalms / Enhanced Augurs: the unit condemns (analyses) a
+    # visible enemy unit within 12".
     from app.seeds.factions.adepta_sororitas import condemnation
 
     game = await _load_game(session, game_id)

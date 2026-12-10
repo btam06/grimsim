@@ -49,6 +49,12 @@ ATTACKER_OR_TARGET_ON_ACQUISITION = "attacker_or_target_on_acquisition"
 TARGET_WITHIN_ACQUISITION = "target_within_acquisition"
 DEFENDER_ON_ACQUISITION = "defender_on_acquisition"
 
+# The calculator's Positioning: the attack's target is within 12" of a
+# friendly RECON AUGURY unit (Cohort Acquisitus - e.g. Defect Scrutiny). In a
+# game, measured: see app/seeds/factions/adeptus_mechanicus/cohort_acquisitus.py.
+TARGET_NEAR_RECON_AUGURY = "target_near_recon_augury"
+TARGET_SPOTTED_BY_RECON_AUGURY = "target_spotted_by_recon_augury"
+
 
 def melee_attack_against_battleline(context: dict) -> bool:
     # True at the pre-hit check of a melee attack against a defending unit
@@ -214,6 +220,12 @@ def attacker_or_target_on_acquisition(context: dict) -> bool:
     )
 
 
+def target_spotted_by_recon_augury(context: dict) -> bool:
+    # True at every step while the attack's target is within 12" of a friendly
+    # RECON AUGURY unit (e.g. Defect Scrutiny's [IGNORES COVER]).
+    return TARGET_NEAR_RECON_AUGURY in context.get("attacker_positions", set())
+
+
 def defender_on_acquisition(context: dict) -> bool:
     # True at every step while the defending unit is within range of its own
     # army's Acquisition objective marker (e.g. Genetor).
@@ -244,6 +256,7 @@ CONDITIONS = {
     TARGET_WITHIN_ACQUISITION: target_within_acquisition,
     ATTACKER_OR_TARGET_ON_ACQUISITION: attacker_or_target_on_acquisition,
     DEFENDER_ON_ACQUISITION: defender_on_acquisition,
+    TARGET_SPOTTED_BY_RECON_AUGURY: target_spotted_by_recon_augury,
 }
 
 # Seeded Condition rows: (keyword, name, description).
@@ -353,6 +366,12 @@ ENTRIES = [
         "Attacker or Target Within Acquisition Objective",
         "The attacking unit, or the attack's target, is within range of the attacking army's "
         "Acquisition objective marker. Applies at every step.",
+    ),
+    (
+        TARGET_SPOTTED_BY_RECON_AUGURY,
+        "Target Near Recon Augury",
+        "The attack's target is within 12\" of a friendly RECON AUGURY unit. Applies at every "
+        "step.",
     ),
     (
         DEFENDER_ON_ACQUISITION,

@@ -28,7 +28,9 @@ from app.seeds.factions.adeptus_mechanicus.conditions import (
     MELEE_VS_BATTLELINE_OR_NEAR_ADMECH_BATTLELINE,
     NEAR_ADMECH_BATTLELINE,
     ON_ACQUISITION,
+    TARGET_NEAR_RECON_AUGURY,
     TARGET_ON_ACQUISITION,
+    TARGET_SPOTTED_BY_RECON_AUGURY,
     TARGET_WITHIN_ACQUISITION,
     VENGEANCE,
     VENGEANCE_ACTIVE,
@@ -104,6 +106,7 @@ POSITIONS = {
     TARGET_ON_ACQUISITION: (
         "Target is within range of the attacking army's Acquisition objective marker"
     ),
+    TARGET_NEAR_RECON_AUGURY: 'Target is within 12" of a friendly RECON AUGURY unit',
 }
 
 # The conditions that read each position, by the side whose position it is -
@@ -172,6 +175,7 @@ POSITION_CONDITIONS = {
         "attacker": {ATTACKER_OR_TARGET_ON_ACQUISITION, TARGET_WITHIN_ACQUISITION},
         "defender": set(),
     },
+    TARGET_NEAR_RECON_AUGURY: {"attacker": {TARGET_SPOTTED_BY_RECON_AUGURY}, "defender": set()},
 }
 
 # In a game, positions about being near friendly units, measured on the

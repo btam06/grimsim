@@ -45,6 +45,11 @@ from app.services.list_building import enhancements as enhancement_rules
 # - "claim_objective" (e.g. Claimed for the Dark Gods): used on a unit on the
 #   battlefield within range of an objective marker its player controls -
 #   that one's secured, with a Level of Control of at least `level`.
+# - "detection_change" (e.g. Repolarised Augurs): used on a unit on the
+#   battlefield (an unengaged one, if `unengaged`; at the start of the phase -
+#   before any unit has moved - if `start_of_phase`) - until the end of the
+#   turn, its models' detection range changes by `detection` (see
+#   detection_change).
 #
 # The objective or transport is picked from the unit's choices. The core
 # stratagems' game actions are in app/services/in_game/core_stratagems.py.
@@ -56,8 +61,10 @@ REACTIVE_EMBARK = "reactive_embark"
 # Adepta Sororitas: see app/seeds/factions/adepta_sororitas/miracle_rules.py.
 DIVINE_INTERVENTION = "divine_intervention"
 CLAIM_OBJECTIVE = "claim_objective"
+DETECTION_CHANGE = "detection_change"
 ACTIONS = (
     CLAIM_OBJECTIVE,
+    DETECTION_CHANGE,
     SECURE_ON_DESTRUCTION,
     LONGER_CONSOLIDATION,
     EXTRA_SELECTED_OBJECTIVE,
@@ -188,6 +195,14 @@ def target_reason(
         if not choices(game, player, stratagem, unit):
             return "it isn't within range of an objective marker they control"
         return None
+    if action == DETECTION_CHANGE:
+        from app.services.in_game import movement
+
+        if config.get("start_of_phase") and _phase_started(game):
+            return f"it's used at the start of the {game.phase.replace('_', ' ')} phase"
+        if config.get("unengaged") and movement.in_engagement_range(game, unit):
+            return "it's engaged"
+        return None
     if action == EXTRA_SELECTED_OBJECTIVE:
         if config.get("selection") not in selected_objectives.configs(game, player.seat):
             return f"they have no {config.get('selection')} objective markers"
@@ -222,7 +237,7 @@ def carry_out(
     if action in core_stratagems.ACTIONS:
         core_stratagems.carry_out(game, player, stratagem, unit, choice_id, use)
         return
-    if action == LONGER_CONSOLIDATION:
+    if action in (LONGER_CONSOLIDATION, DETECTION_CHANGE):
         return
     if action == DIVINE_INTERVENTION:
         from app.engine.state import GameStratagemOutcome
@@ -241,6 +256,33 @@ def carry_out(
         selected_objectives.add_extra(game, player.seat, config["selection"], choice_id)
     elif action == REACTIVE_EMBARK:
         embarked.embark_now(game, unit, deployment.find_unit(game, choice_id))
+
+
+def _phase_started(game: Game) -> bool:
+    # Whether a unit has done anything yet this phase (for one used at its
+    # start): in the Movement phase, moved.
+    if game.phase == "movement":
+        return any(
+            (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)
+            for m in game.unit_moves
+        )
+    return False
+
+
+def detection_change(game: Game, unit: Unit) -> float:
+    # How much stratagems used on the unit this turn change its models'
+    # detection range by (e.g. Repolarised Augurs: -3").
+    total = 0.0
+    for player in game.players:
+        for use in player.stratagem_uses:
+            if (
+                use.stratagem is not None
+                and use.stratagem.game_action == DETECTION_CHANGE
+                and use.target_unit_id == unit.id
+                and (use.battle_round, use.turn_seat) == (game.battle_round, game.turn_seat)
+            ):
+                total += stratagem_seeds.action_config(use.stratagem.name).get("detection", 0.0)
+    return total
 
 
 def _miracle_rules():

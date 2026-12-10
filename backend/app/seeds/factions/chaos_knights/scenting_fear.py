@@ -88,7 +88,7 @@ def targets(game: Game, player: GamePlayer) -> list[Unit]:
             if any(
                 gap(b, base) <= RANGE + TOLERANCE
                 and sight.sees(b, base)
-                and (model_id not in hidden or gap(b, base) <= detection + TOLERANCE)
+                and (model_id not in hidden or shooting.detected(sight, b, base, detection))
                 for b in own
             ):
                 found.append(enemy)

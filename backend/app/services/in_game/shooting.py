@@ -498,6 +498,24 @@ class Sight:
             for p in _sight_points(b)
         )
 
+    def fully_sees_past_dense(self, a: Base, b: Base) -> bool:
+        # Whether no dense terrain feature (ruin wall) stops the target model
+        # being fully visible from the observer's base (13.11.01 Gone to
+        # Ground). (Remembered, as sees.)
+        seen = self.terrain.seen
+        key = ("dense", a, b)
+        found = seen.get(key)
+        if found is None:
+            if len(seen) >= SEEN_LIMIT:
+                seen.clear()
+            walls = self.terrain.dense
+            sources = _sight_points(a)
+            found = seen[key] = all(
+                any(not any(_blocks(v, p, w) for w in walls) for v in sources)
+                for p in _sight_points(b)
+            )
+        return found
+
     def in_area(self, base: Base, featured_only: bool = False) -> bool:
         # Whether the base is within a terrain area (`featured_only`: one with
         # a light or dense terrain feature in it).
@@ -509,21 +527,43 @@ class Sight:
 
 
 DETECTION_RANGE = 15.0
+# 13.11.01 Gone to Ground: a hidden model that isn't fully visible to the
+# observing (attacking) model because of one or more intervening dense
+# terrain features has gone to ground - its detection range is 3" less. (Its
+# unit not having shot this turn or last is part of being hidden.) From the
+# Core Rules text the user cited - not in the June 2026 PDF.
+GONE_TO_GROUND = 3.0
+
+
+def detected(sight: "Sight", viewer: Base, target: Base, detection: float) -> bool:
+    # Whether a hidden target model is within its detection range of the
+    # viewing model: `detection`, or 3" less if it's gone to ground from it.
+    distance = gap(viewer, target)
+    if distance > detection + TOLERANCE:
+        return False
+    if distance <= max(0.0, detection - GONE_TO_GROUND) + TOLERANCE:
+        return True
+    return sight.fully_sees_past_dense(viewer, target)
 
 
 def detection_range(game: Game, unit: Unit, viewer: Unit | None = None) -> float:
     # The detection range of the unit's models (13.09) - to `viewer`'s models,
     # if it's shooting: 15", unless a rule says otherwise - e.g. +3" while it's
-    # condemned (Condemnatory Psalms), +6" to a unit shooting with Rite of
-    # Revelation (Hagiomnifex), +6" while it's selected with Scenting Fear.
+    # condemned (Condemnatory Psalms) or analysed (Enhanced Augurs), +6" to a
+    # unit shooting with Rite of Revelation (Hagiomnifex), +6" while it's
+    # selected with Scenting Fear, -3" this turn after Repolarised Augurs. (Not
+    # below 0".)
     from app.seeds.factions.adepta_sororitas import condemnation, hagiomnifex
     from app.seeds.factions.chaos_knights import scenting_fear
+    from app.services.in_game import stratagem_actions
 
-    return (
+    return max(
+        0.0,
         DETECTION_RANGE
         + condemnation.detection_bonus(game, unit)
         + hagiomnifex.detection_bonus(game, viewer)
         + scenting_fear.detection_bonus(game, unit)
+        + stratagem_actions.detection_change(game, unit),
     )
 
 
@@ -709,9 +749,11 @@ def in_cover(
 
 
 # Lone Operative: a unit with it can only be targeted by ranged attacks
-# from models within 12" of it.
+# from models within 12" of it - or another range, for "Lone Operative 15\""
+# (e.g. Stealth-Screened Cybercanids).
 LONE_OPERATIVE = "Lone Operative"
 LONE_OPERATIVE_RANGE = 12.0
+_LONE_OPERATIVE_AT = re.compile(r'^Lone Operative (\d+)"$')
 
 
 def leading(unit: Unit) -> bool:
@@ -723,20 +765,35 @@ def leading(unit: Unit) -> bool:
 
 
 def lone_operative(game: Game, unit: Unit) -> bool:
-    # Whether the unit has Lone Operative now: one of its models has it, or
-    # an ability that gives it while near friendly units with some keywords
+    return lone_operative_range(game, unit) is not None
+
+
+def lone_operative_range(game: Game, unit: Unit) -> float | None:
+    # How close a model has to be to shoot the unit, if it has Lone Operative
+    # now (None: it hasn't): one of its models has it, or its enhancements or
+    # upgrade give it (e.g. Stealth-Screened Cybercanids: 15"), or an ability
+    # that gives it while near friendly units with some keywords
     # (datasheet_abilities CONDITIONAL_LONE_OPERATIVE - e.g. Leader of
     # Astartes: within 3" of a friendly ADEPTUS ASTARTES INFANTRY unit) - for
-    # some, only while it isn't leading a unit (e.g. Enginseer).
+    # some, only while it isn't leading a unit (e.g. Enginseer). With more
+    # than one, the shortest.
     from app.seeds import datasheet_abilities as datasheet_ability_seeds
+    from app.services.list_building import enhancements as enhancement_rules
 
-    names = {a.name for m in unit.unit_models for a in m.model.abilities}
-    if LONE_OPERATIVE in names:
-        return True
+    names = {a.name for m in unit.unit_models for a in m.model.abilities} | {
+        a.name for a in enhancement_rules.granted_datasheet_abilities(unit)
+    }
+    ranges = [
+        LONE_OPERATIVE_RANGE if name == LONE_OPERATIVE else float(match.group(1))
+        for name in names
+        if name == LONE_OPERATIVE or (match := _LONE_OPERATIVE_AT.match(name))
+    ]
+    if ranges:
+        return min(ranges)
     conditional = datasheet_ability_seeds.CONDITIONAL_LONE_OPERATIVE
     found = [conditional[n] for n in names if n in conditional]
     if not found:
-        return False
+        return None
     own = list(_bases(game, unit).values())
     player = deployment.owner(game, unit)
     placed = deployment.positions(game)
@@ -753,8 +810,8 @@ def lone_operative(game: Game, unit: Unit) -> bool:
                 continue
             others = list(_bases(game, other).values())
             if any(gap(a, b) <= distance + TOLERANCE for a in own for b in others):
-                return True
-    return False
+                return LONE_OPERATIVE_RANGE
+    return None
 
 
 CLOSE_QUARTERS = {"Pistol", "Close-Quarters"}
@@ -929,13 +986,15 @@ def record_one_shots(game: Game, unit: Unit, firing: dict[int, dict], weapon_ids
 def reach(game: Game, unit: Unit, target: Unit, assault: set | None = None) -> TargetReach:
     # `assault` is the unit's Assault weapons (see assault_weapons): if it
     # Advanced, only those can fire. A target with Lone Operative is only in
-    # range of models within 12" of it.
+    # range of models within 12" of it (or its Lone Operative's range).
     assault = assault or set()
-    # How close a model has to be to target it: Lone Operative's 12", or a
-    # psychic ability's (e.g. Psychic Veil: 18") - the closer.
+    # How close a model has to be to target it: Lone Operative's range (12",
+    # or e.g. 15"), or a psychic ability's (e.g. Psychic Veil: 18") - the
+    # closer.
     from app.services.in_game import psychic
 
-    limits = [LONE_OPERATIVE_RANGE] if lone_operative(game, target) else []
+    lone = lone_operative_range(game, target)
+    limits = [] if lone is None else [lone]
     if (veil := psychic.targeted_within(game, target)) is not None:
         limits.append(veil)
     target_limit = min(limits, default=None)
@@ -950,12 +1009,12 @@ def reach(game: Game, unit: Unit, target: Unit, assault: set | None = None) -> T
 
     def sees(base: Base) -> list[Base]:
         # The target models the base can see: hidden ones only within their
-        # detection range.
+        # detection range (3" less if they've gone to ground).
         return [
             t
             for i, t in target_bases.items()
             if sight.sees(base, t)
-            and (i not in hidden or gap(base, t) <= detection + TOLERANCE)
+            and (i not in hidden or detected(sight, base, t, detection))
         ]
     reaches: dict[object, WeaponReach] = {}
     firing: dict[int, dict] = {}

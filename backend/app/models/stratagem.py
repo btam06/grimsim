@@ -164,10 +164,14 @@ class StratagemTiming(Base):
 #   Gunship Extraction - see app/services/in_game/reinforcements.py).
 # - "duty_in_death": the target unit's destroyed models can stay on the
 #   battlefield until it has fought (see app/services/in_game/duty_in_death.py).
+# - "detection_change": the target unit's detection range changes until the
+#   end of the turn (e.g. Repolarised Augurs: -3" - see
+#   app/services/in_game/stratagem_actions.py).
 STRATAGEM_GAME_ACTIONS = (
     "replace_secondary",
     "strategic_reserves",
     "duty_in_death",
+    "detection_change",
     "secure_on_destruction",
     "longer_consolidation",
     "extra_selected_objective",
@@ -191,6 +195,7 @@ STRATAGEM_GAME_ACTIONS = (
 UNIT_TARGET_ACTIONS = (
     "strategic_reserves",
     "duty_in_death",
+    "detection_change",
     "secure_on_destruction",
     "longer_consolidation",
     "extra_selected_objective",

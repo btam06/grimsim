@@ -151,6 +151,57 @@ def test_hidden_in_an_area_with_any_terrain_feature():
     assert sight.in_area(inside)
 
 
+def _gone_to_ground_sight(walls):
+    sight = object.__new__(shooting.Sight)
+    sight.terrain = shooting._Terrain(walls, [], [], [])
+    return sight
+
+
+def test_gone_to_ground_behind_dense_terrain_is_detected_3_closer():
+    # 13.11.01: a hidden model not fully visible to the attacking model
+    # because of an intervening dense terrain feature has gone to ground -
+    # its detection range is 3" less. Bases 16" apart centre to centre:
+    # about 14.7" apart, within 15" but not 12".
+    from app.services.in_game.deployment import Base
+
+    viewer, target = Base(12, 4, 32, 32), Base(12, 20, 32, 32)
+    # A ruin wall hiding most of the target - its left edge still seen.
+    half = [(11.5, 11), (14, 11), (14, 11.5), (11.5, 11.5)]
+    sight = _gone_to_ground_sight([half])
+    assert not sight.fully_sees_past_dense(viewer, target)
+    assert sight.sees(viewer, target)
+    assert not shooting.detected(sight, viewer, target, shooting.DETECTION_RANGE)
+    # Within 12": detected all the same.
+    closer = Base(12, 16, 32, 32)
+    assert shooting.detected(sight, viewer, closer, shooting.DETECTION_RANGE)
+    # A longer detection range (e.g. condemned: 18") reaches it again.
+    assert shooting.detected(sight, viewer, target, 18.0)
+
+
+def test_not_gone_to_ground_when_fully_visible():
+    from app.services.in_game.deployment import Base
+
+    viewer, target = Base(12, 4, 32, 32), Base(12, 20, 32, 32)
+    # No wall, or one off to the side, or one behind the target: within 15".
+    for walls in ([], [[(20, 11), (22, 11), (22, 11.5), (20, 11.5)]],
+                  [[(10, 22), (14, 22), (14, 22.5), (10, 22.5)]]):
+        sight = _gone_to_ground_sight(walls)
+        assert sight.fully_sees_past_dense(viewer, target)
+        assert shooting.detected(sight, viewer, target, shooting.DETECTION_RANGE)
+    # Out of 15": not, either way.
+    far = Base(12, 22, 32, 32)
+    assert not shooting.detected(_gone_to_ground_sight([]), viewer, far, shooting.DETECTION_RANGE)
+
+
+def test_gone_to_ground_never_below_0():
+    from app.services.in_game.deployment import Base
+
+    viewer = Base(12, 4, 32, 32)
+    touching = Base(12, 4 + 32 / 25.4, 32, 32)
+    half = [(12, 4.9), (14, 4.9), (14, 5.0), (12, 5.0)]
+    assert shooting.detected(_gone_to_ground_sight([half]), viewer, touching, 2.0)
+
+
 async def test_condemned_units_hidden_models_are_seen_from_further(
     client: AsyncClient, session, tmp_path
 ):

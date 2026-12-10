@@ -13,6 +13,10 @@ GRANTED_OPTIONS = {
 # stratagem (see app/services/in_game/stratagem_actions.py): {stratagem name:
 # config}.
 ACTIONS = {
+    # Cohort Acquisitus: at the start of the opponent's Movement phase, an
+    # unengaged RECON AUGURY unit has -3" detection range until the end of the
+    # turn.
+    "Repolarised Augurs": {"detection": -3.0, "start_of_phase": True, "unengaged": True},
     # Consolidation moves of up to 6", provided the unit ends within range of
     # its Acquisition objective marker - not for a unit within 3" of an enemy.
     "Priority Reclamation": {

@@ -27,6 +27,16 @@ CORE_ENTRIES = [
         [],
     ),
     (
+        # (A longer range - e.g. Stealth-Screened Cybercanids, Cohort
+        # Acquisitus: "Lone Operative 15\"" - see app/services/in_game/
+        # shooting.py lone_operative_range.)
+        "Lone Operative 15\"",
+        "This unit can only be selected as the target of a ranged attack if the attacking model "
+        "is within 15\".",
+        [],
+        [],
+    ),
+    (
         "Reroll Failed Hits",
         "This unit may always re-roll failed hit rolls.",
         [ALWAYS],
@@ -261,6 +271,10 @@ CORE_CALCULATOR_NOTES = {
     ),
     "Lone Operative": (
         "Descriptive only in the calculator; in a game, models more than 12\" away can't shoot "
+        "it."
+    ),
+    "Lone Operative 15\"": (
+        "Descriptive only in the calculator; in a game, models more than 15\" away can't shoot "
         "it."
     ),
 }

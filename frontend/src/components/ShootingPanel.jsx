@@ -122,8 +122,9 @@ function ShootingPanel({ game, player, shooting, overwatch, focus, onFocus, onSh
   }
   const unitActions = selected ? (actions?.options[selected.unit_id] ?? []) : []
 
-  // Condemnatory Psalms (Chorus of Condemnation): the units that have it, and
-  // the enemy units condemned (+3" detection range).
+  // Condemnatory Psalms (Chorus of Condemnation) and Enhanced Augurs (Cohort
+  // Acquisitus): the units that have them, and the enemy units condemned or
+  // analysed (+3" detection range).
   const [condemnation, setCondemnation] = useState(null)
   useEffect(() => {
     if (overwatch || !shooting) {
@@ -170,6 +171,8 @@ function ShootingPanel({ game, player, shooting, overwatch, focus, onFocus, onSh
     }
   }
   const psalms = condemnation?.units.find((u) => u.unit_id === selected?.unit_id) ?? null
+  // (Enhanced Augurs, Cohort Acquisitus: the same, but the unit's analysed.)
+  const analyses = psalms?.ability === 'Enhanced Augurs'
   const condemnedIds = new Set((condemnation?.condemned ?? []).map((c) => c.unit_id))
   const condemn = async (target) => {
     setBusy(true)
@@ -308,7 +311,7 @@ function ShootingPanel({ game, player, shooting, overwatch, focus, onFocus, onSh
                         : ' · not visible')}
                   {t.visible && !t.weapons.some((w) => w.in_range) && ' · out of range'}
                   {t.in_cover && ' · in cover'}
-                  {condemnedIds.has(t.unit_id) && ' · condemned (+3" detection range)'}
+                  {condemnedIds.has(t.unit_id) && ' · condemned/analysed (+3" detection range)'}
                   {scentedIds.has(t.unit_id) && ' · Scenting Fear (+6" detection range)'}
                 </span>
               </label>
@@ -344,10 +347,10 @@ function ShootingPanel({ game, player, shooting, overwatch, focus, onFocus, onSh
       {psalms && (
         <div className="miracle-picker">
           <span>
-            Condemnatory Psalms{' '}
+            {psalms.ability ?? 'Condemnatory Psalms'}{' '}
             <span className="hint">
-              (select a visible enemy unit within 12": it's condemned - +3" detection range -
-              until the end of the phase)
+              (select a visible enemy unit within 12": it's {analyses ? 'analysed' : 'condemned'} -
+              +3" detection range - until the end of the phase)
             </span>
           </span>
           {psalms.reason ? (
@@ -356,7 +359,7 @@ function ShootingPanel({ game, player, shooting, overwatch, focus, onFocus, onSh
             <div className="inline-controls">
               {psalms.targets.map((t) => (
                 <button key={t.unit_id} type="button" disabled={busy} onClick={() => condemn(t)}>
-                  Condemn {t.name}
+                  {analyses ? 'Analyse' : 'Condemn'} {t.name}
                 </button>
               ))}
             </div>

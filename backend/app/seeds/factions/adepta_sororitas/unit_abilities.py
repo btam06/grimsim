@@ -293,7 +293,7 @@ def visible_enemies(game: Game, unit: Unit, reach: float, models=None) -> list[U
             if any(
                 gap(b, base) <= reach + TOLERANCE
                 and sight.sees(b, base)
-                and (model_id not in hidden or gap(b, base) <= detection + TOLERANCE)
+                and (model_id not in hidden or shooting.detected(sight, b, base, detection))
                 for b in own
             ):
                 found.append(enemy)

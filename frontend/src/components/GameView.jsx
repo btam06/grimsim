@@ -193,6 +193,8 @@ function ReplaceSecondaryDialog({ dialogRef, stratagem, cards, onConfirm }) {
 const UNIT_TARGET_ACTIONS = [
   'strategic_reserves',
   'duty_in_death',
+  // (e.g. Repolarised Augurs: -3" detection range this turn.)
+  'detection_change',
   'secure_on_destruction',
   'longer_consolidation',
   'extra_selected_objective',

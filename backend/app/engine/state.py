@@ -1261,11 +1261,14 @@ class GameHagiomnifexUse(State):
 
 @dataclass(eq=False, kw_only=True)
 class GameCondemnation(State):
-    # A unit used Condemnatory Psalms on an enemy unit (`target_unit_id`).
+    # A unit used Condemnatory Psalms - or Enhanced Augurs (`ability`) - on an
+    # enemy unit (`target_unit_id`): see
+    # app/seeds/factions/adepta_sororitas/condemnation.py.
     id: int = field(default_factory=next_id)
     seat: int = None  # type: ignore[assignment]
     unit_id: int = None  # type: ignore[assignment]
     target_unit_id: int = None  # type: ignore[assignment]
+    ability: str | None = None
     battle_round: int = None  # type: ignore[assignment]
     turn_seat: int | None = None
     phase: str | None = None

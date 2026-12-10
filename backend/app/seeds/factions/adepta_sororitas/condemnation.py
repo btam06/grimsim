@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from fastapi import HTTPException
 
 from app.models import Unit
@@ -8,17 +10,42 @@ from app.services.in_game import deployment
 from app.services.in_game.deployment import TOLERANCE, gap
 from app.services.list_building import enhancements as enhancement_rules
 
-# Angelic Judgement (the Chorus of Condemnation detachment), in a game: its
-# army's ADEPTA SORORITAS INFANTRY FLY units have Condemnatory Psalms - in
-# their player's Shooting phase, each can select one visible enemy unit within
-# 12": that unit is condemned, with +3" detection range (13.09: its hidden
-# models can be seen from that much further away).
+# Abilities that mark an enemy unit for +3" detection range (13.09: its
+# hidden models can be seen from that much further away) - in their player's
+# Shooting phase, a unit with one can select one visible enemy unit within
+# 12":
 #
-# The rules don't say how long a unit stays condemned: here, until the end of
-# that Shooting phase - the phase the selecting unit's army shoots in.
+# - Condemnatory Psalms (Angelic Judgement, the Chorus of Condemnation
+#   detachment): its army's ADEPTA SORORITAS INFANTRY FLY units - that unit is
+#   condemned.
+# - Enhanced Augurs (Noospheric Recon, the Cohort Acquisitus detachment): its
+#   army's RECON AUGURY units (PTERAXII, INFILTRATORS, RANGERS, SERBERYS
+#   RAIDERS and SERBERYS SULPHURHOUNDS units have that keyword - see the
+#   detachment's data) - that unit is analysed.
+#
+# The rules don't say how long either lasts: here, until the end of that
+# Shooting phase - the phase the selecting unit's army shoots in. (Each is
+# recorded as a GameCondemnation with its ability.)
 
-DETACHMENT = "Chorus of Condemnation"
-KEYWORDS = {"ADEPTA SORORITAS", "INFANTRY", "FLY"}
+
+@dataclass(frozen=True)
+class Marking:
+    detachment: str
+    keywords: frozenset[str]
+    # What the marked unit is ("condemned", "analysed").
+    state: str
+
+
+PSALMS = "Condemnatory Psalms"
+ENHANCED_AUGURS = "Enhanced Augurs"
+ABILITIES = {
+    PSALMS: Marking(
+        "Chorus of Condemnation", frozenset({"ADEPTA SORORITAS", "INFANTRY", "FLY"}), "condemned"
+    ),
+    ENHANCED_AUGURS: Marking("Cohort Acquisitus", frozenset({"RECON AUGURY"}), "analysed"),
+}
+DETACHMENT = ABILITIES[PSALMS].detachment
+KEYWORDS = set(ABILITIES[PSALMS].keywords)
 RANGE = 12.0
 DETECTION_BONUS = 3.0
 
@@ -33,30 +60,55 @@ def _now(game: Game, record) -> bool:
     )
 
 
+def _ability_of(record) -> str:
+    # (A record from before Enhanced Augurs: Condemnatory Psalms.)
+    return getattr(record, "ability", None) or PSALMS
+
+
+def marked_by(game: Game, unit: Unit) -> set[str]:
+    # The abilities the unit is marked by now (e.g. condemned, analysed).
+    return {
+        _ability_of(c) for c in game.condemnations if c.target_unit_id == unit.id and _now(game, c)
+    }
+
+
 def condemned(game: Game, unit: Unit) -> bool:
-    return any(c.target_unit_id == unit.id and _now(game, c) for c in game.condemnations)
+    # Whether it's marked by any of them now.
+    return bool(marked_by(game, unit))
 
 
 def detection_bonus(game: Game, unit: Unit) -> float:
-    # What's added to the unit's models' detection range now.
-    return DETECTION_BONUS if condemned(game, unit) else 0.0
+    # What's added to the unit's models' detection range now: +3" for each
+    # (condemned and analysed: +6").
+    return DETECTION_BONUS * len(marked_by(game, unit))
+
+
+def ability(game: Game, unit: Unit) -> str | None:
+    # The marking ability the unit has (None: none): its army has the
+    # detachment, and its models have the keywords.
+    army_list = deployment.owner(game, unit).army_list
+    names = {d.name for d in army_list.detachments}
+    models = deployment.models_on_battlefield(game, unit)
+    if not models:
+        return None
+    for name, marking in ABILITIES.items():
+        if marking.detachment in names and all(
+            marking.keywords <= enhancement_rules.model_keywords(unit, m) for m in models
+        ):
+            return name
+    return None
 
 
 def has_psalms(game: Game, unit: Unit) -> bool:
-    # Whether the unit has Condemnatory Psalms: its army has the detachment,
-    # and its models are ADEPTA SORORITAS INFANTRY FLY.
-    army_list = deployment.owner(game, unit).army_list
-    if not any(d.name == DETACHMENT for d in army_list.detachments):
-        return False
-    models = deployment.models_on_battlefield(game, unit)
-    return bool(models) and all(
-        KEYWORDS <= enhancement_rules.model_keywords(unit, m) for m in models
-    )
+    # Whether the unit has a marking ability (Condemnatory Psalms or Enhanced
+    # Augurs).
+    return ability(game, unit) is not None
 
 
 def cant_reason(game: Game, unit: Unit) -> str | None:
-    if not has_psalms(game, unit):
-        return "it doesn't have Condemnatory Psalms"
+    name = ability(game, unit)
+    if name is None:
+        return "it doesn't have Condemnatory Psalms or Enhanced Augurs"
     if game.phase != "shooting" or game.turn_seat != deployment.owner(game, unit).seat:
         return "it's used in its player's Shooting phase"
     if any(c.unit_id == unit.id and _now(game, c) for c in game.condemnations):
@@ -81,7 +133,7 @@ def targets(game: Game, unit: Unit) -> list[Unit]:
             if any(
                 gap(b, base) <= RANGE + TOLERANCE
                 and sight.sees(b, base)
-                and (model_id not in hidden or gap(b, base) <= detection + TOLERANCE)
+                and (model_id not in hidden or shooting.detected(sight, b, base, detection))
                 for b in own
             ):
                 found.append(enemy)
@@ -91,7 +143,7 @@ def targets(game: Game, unit: Unit) -> list[Unit]:
 
 def condemn(game: Game, unit: Unit, target: Unit) -> None:
     if (reason := cant_reason(game, unit)) is not None:
-        raise _bad_request(f"{unit.label} can't use Condemnatory Psalms: {reason}")
+        raise _bad_request(f"{unit.label} can't use {ability(game, unit) or PSALMS}: {reason}")
     if target.id not in {t.id for t in targets(game, unit)}:
         raise _bad_request(f'{target.label} isn\'t a visible enemy unit within 12" of it')
     game.condemnations.append(
@@ -99,6 +151,7 @@ def condemn(game: Game, unit: Unit, target: Unit) -> None:
             seat=deployment.owner(game, unit).seat,
             unit_id=unit.id,
             target_unit_id=target.id,
+            ability=ability(game, unit),
             battle_round=game.battle_round,
             turn_seat=game.turn_seat,
             phase=game.phase,

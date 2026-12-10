@@ -98,13 +98,19 @@ def unit_models(unit: Unit) -> list[UnitModel]:
 
 
 def is_infiltrator(unit: Unit) -> bool:
-    # Every model in it has Infiltrators (its own, or from its unit - e.g.
-    # Holy Mission).
+    # Every model in it has Infiltrators (its own, from its unit - e.g. Holy
+    # Mission - or from an enhancement or upgrade - e.g. Explorator
+    # Dispensation).
     from app.seeds.factions.adepta_sororitas import unit_abilities
+    from app.services.list_building import enhancements as enhancement_rules
 
     return all(
         any(a.name == INFILTRATORS for a in m.model.abilities)
         or INFILTRATORS in unit_abilities.granted_abilities(unit, m)
+        or any(
+            a.name == INFILTRATORS
+            for a in enhancement_rules.model_granted_datasheet_abilities(unit, m)
+        )
         for m in unit.unit_models
     )
 
