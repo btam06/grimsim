@@ -29,11 +29,13 @@ const PHASES = [
 ]
 const TURNS = { own: 'your turn', opponent: "opponent's turn" }
 
-// A list's codex: each datasheet in it once, as a box summarising it - how
-// many units of it there are, an icon for each phase one of its abilities
+// A list's codex: each datasheet in it once - a unit with the leader and
+// support units attached to it as one (Core Rules 19.04), its datasheets
+// together ("Lychguard + Overlord") - as a box summarising it: how many
+// units of it there are, an icon for each phase one of its abilities
 // happens in, then each kind of model with its profile and the
 // weapons and wargear those models carry across all of them. Clicking a box
-// opens its datasheet (`onOpen` with the first unit). `units` are in the
+// opens its datasheet (`onOpen` with the first unit - the bodyguard's). `units` are in the
 // order to show them.
 function CodexView({ units, factionUnits, models, weapons, wargear, onOpen }) {
   const nameOf = (list, id) => list.find((x) => x.id === id)?.name ?? `#${id}`
@@ -66,20 +68,27 @@ function CodexView({ units, factionUnits, models, weapons, wargear, onOpen }) {
     })).filter((p) => p.uses.length > 0)
   }
 
-  // The list's units by datasheet, in the order each first appears.
+  // The list's units by datasheet(s), in the order each first appears: an
+  // attached unit with the unit it's attached to.
+  const inList = new Set(units.map((u) => u.id))
+  const attachedTo = (u) => units.filter((a) => a.attached_to_id === u.id)
   const byDatasheet = new Map()
-  units.forEach((u) => {
-    const entry = byDatasheet.get(u.faction_unit_id) ?? []
-    entry.push(u)
-    byDatasheet.set(u.faction_unit_id, entry)
-  })
+  units
+    .filter((u) => u.attached_to_id == null || !inList.has(u.attached_to_id))
+    .forEach((u) => {
+      const sheets = [u, ...attachedTo(u)].map((x) => x.faction_unit_id)
+      const key = sheets.join('+')
+      const entry = byDatasheet.get(key) ?? { sheets, copies: [] }
+      entry.copies.push(u)
+      byDatasheet.set(key, entry)
+    })
 
   if (byDatasheet.size === 0) return <p className="hint">No units yet</p>
 
   return (
     <div className="codex">
-      {[...byDatasheet.entries()].map(([factionUnitId, copies]) => {
-        const unitModels = copies.flatMap((u) => u.unit_models)
+      {[...byDatasheet.entries()].map(([key, { sheets, copies }]) => {
+        const unitModels = copies.flatMap((u) => [u, ...attachedTo(u)].flatMap((x) => x.unit_models))
         // Each kind of model once, with the weapons and wargear any of them
         // carry.
         const kinds = new Map()
@@ -90,17 +99,21 @@ function CodexView({ units, factionUnits, models, weapons, wargear, onOpen }) {
           kinds.set(um.model_id, kind)
         })
         const phases = phasesOf(unitModels)
-        const sizes = [...new Set(copies.map((u) => u.unit_models.length))].sort((a, b) => a - b)
+        const sizes = [
+          ...new Set(
+            copies.map((u) => [u, ...attachedTo(u)].reduce((n, x) => n + x.unit_models.length, 0))
+          ),
+        ].sort((a, b) => a - b)
         return (
           <button
-            key={factionUnitId}
+            key={key}
             type="button"
             className="codex-box"
             onClick={() => onOpen(copies[0])}
           >
             <span className="codex-box__header">
               <strong>
-                {nameOf(factionUnits, factionUnitId)}
+                {sheets.map((id) => nameOf(factionUnits, id)).join(' + ')}
                 {copies.length > 1 && ` ×${copies.length}`}
               </strong>
               {phases.length > 0 && (

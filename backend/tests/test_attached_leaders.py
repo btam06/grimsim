@@ -185,6 +185,25 @@ async def test_a_game_plays_an_attached_unit_as_one(
     assert catalog.get("Unit", captain["id"]) is None
 
 
+async def test_the_calculator_takes_an_attached_unit_as_one(
+    client: AsyncClient, faction_id: int
+):
+    ids = await _api_setup(client, faction_id)
+    squad = (await _unit(client, ids, "squad", "marine", 5)).json()
+    captain = (await _unit(client, ids, "captain", "captain_model", attached_to_id=squad["id"])).json()
+    target = (await _unit(client, ids, "other", "marine", 1)).json()
+    # (Either unit's id: the squad with its Captain.)
+    for unit in (squad, captain):
+        response = await client.post("/combat/simulate", json={
+            "attacking_unit_id": target["id"], "defending_unit_id": unit["id"],
+            "selected_weapon_ids": [], "runs": 1,
+        })
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["defender_wounds"] == 6 * 2
+        assert body["defender_points"] == squad["points"] + captain["points"]
+
+
 async def test_leading_and_upgrades_last_while_their_unit_does(
     session: AsyncSession, faction_id: int, monkeypatch
 ):

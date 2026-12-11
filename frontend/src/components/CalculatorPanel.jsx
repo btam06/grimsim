@@ -238,15 +238,67 @@ function CalculatorPanel() {
     listBaseSizes().then(setBaseSizes).catch((err) => setError(err.message))
   }, [])
 
-  const unitLabel = (unit) => {
-    const name = factionUnits.find((fu) => fu.id === unit.faction_unit_id)?.name ?? `#${unit.faction_unit_id}`
-    return `${name} (unit #${unit.id})`
+  const sheetName = (unit) =>
+    factionUnits.find((fu) => fu.id === unit.faction_unit_id)?.name ?? `#${unit.faction_unit_id}`
+  const unitName = (unit) => [unit, ...(unit.attached ?? [])].map(sheetName).join(' + ')
+
+  // A unit with the leader and support units attached to it, as one unit
+  // (Core Rules 19.04): its models theirs too. An attached unit's id stands
+  // for its bodyguard's.
+  const combinedUnit = (unitId) => {
+    let unit = units.find((u) => u.id === Number(unitId))
+    if (unit?.attached_to_id != null) unit = units.find((u) => u.id === unit.attached_to_id)
+    if (!unit) return undefined
+    const attached = units.filter((u) => u.attached_to_id === unit.id)
+    if (attached.length === 0) return unit
+    return {
+      ...unit,
+      attached,
+      unit_models: [unit, ...attached].flatMap((u) => u.unit_models),
+    }
   }
 
-  const unitOptionsFor = (listId) =>
-    units
-      .filter((u) => listId !== '' && u.list_id === Number(listId))
-      .map((u) => ({ id: u.id, name: unitLabel(u) }))
+  // What tells one unit from another: its datasheets, and each of its
+  // models with what it carries - the same for two units, one's as good as
+  // the other in the calculator.
+  const unitSignature = (unit) =>
+    JSON.stringify([
+      [unit, ...(unit.attached ?? [])].map((u) => [u.faction_unit_id, u.upgrade_id ?? null]),
+      unit.unit_models
+        .map((um) =>
+          JSON.stringify([
+            um.model_id,
+            [...um.weapon_ids].sort((a, b) => a - b),
+            [...um.wargear_ids].sort((a, b) => a - b),
+            um.enhancement_id ?? null,
+          ])
+        )
+        .sort(),
+    ])
+
+  // A list's units, each kind once (a unit with those attached to it as
+  // one) - those sharing a name told apart by their size, else their number.
+  const unitOptionsFor = (listId) => {
+    const seen = new Set()
+    const distinct = units
+      .filter((u) => listId !== '' && u.list_id === Number(listId) && u.attached_to_id == null)
+      .map((u) => combinedUnit(u.id))
+      .filter((u) => {
+        const signature = unitSignature(u)
+        if (seen.has(signature)) return false
+        seen.add(signature)
+        return true
+      })
+    const named = (u) => distinct.filter((o) => unitName(o) === unitName(u))
+    return distinct.map((u) => {
+      const sameName = named(u)
+      if (sameName.length === 1) return { id: u.id, name: unitName(u) }
+      const size = u.unit_models.length
+      const sameSize = sameName.filter((o) => o.unit_models.length === size)
+      const label = `${unitName(u)} (${size} model${size === 1 ? '' : 's'}`
+      return { id: u.id, name: sameSize.length === 1 ? `${label})` : `${label}, unit #${u.id})` }
+    })
+  }
 
   // Changing a side's list keeps its unit only if that unit is in the new list.
   const selectList = (listId, unitId, setListId, setUnitId) => {
@@ -262,7 +314,24 @@ function CalculatorPanel() {
     setDefendingUnitId(attackingUnitId)
   }
 
-  const attackingUnit = units.find((u) => u.id === Number(attackingUnitId))
+  // (A side left on a unit the dropdown doesn't show - an attached one, or
+  // one the same as another - moves to the entry that stands for it.)
+  useEffect(() => {
+    const shownFor = (unitId, listId) => {
+      const unit = combinedUnit(unitId)
+      if (!unit) return null
+      const options = unitOptionsFor(listId)
+      if (options.some((o) => o.id === Number(unitId))) return null
+      const signature = unitSignature(unit)
+      return options.find((o) => unitSignature(combinedUnit(o.id)) === signature)?.id ?? null
+    }
+    const attacking = shownFor(attackingUnitId, attackingListId)
+    if (attacking != null) setAttackingUnitId(String(attacking))
+    const defending = shownFor(defendingUnitId, defendingListId)
+    if (defending != null) setDefendingUnitId(String(defending))
+  }, [units, factionUnits, attackingUnitId, defendingUnitId, attackingListId, defendingListId])
+
+  const attackingUnit = useMemo(() => combinedUnit(attackingUnitId), [units, attackingUnitId])
 
   // Weapons sharing a name (e.g. one per model in a 5-model squad) are
   // grouped into a single checklist entry - checking it selects every
@@ -426,7 +495,7 @@ function CalculatorPanel() {
     })
     return entries
   }
-  const defendingUnit = units.find((u) => u.id === Number(defendingUnitId))
+  const defendingUnit = useMemo(() => combinedUnit(defendingUnitId), [units, defendingUnitId])
   const datasheetData = {
     models,
     weapons,
@@ -825,8 +894,8 @@ function CalculatorPanel() {
       {simulation && (
         <SimulationChart
           result={simulation}
-          attackerName={attackingUnit ? unitLabel(attackingUnit) : 'the attacker'}
-          defenderName={defendingUnit ? unitLabel(defendingUnit) : 'the defender'}
+          attackerName={attackingUnit ? unitName(attackingUnit) : 'the attacker'}
+          defenderName={defendingUnit ? unitName(defendingUnit) : 'the defender'}
         />
       )}
       {result && <CombatResults result={result} showFnp={result.defenderHasFnp} />}

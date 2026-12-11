@@ -66,6 +66,13 @@ async def _load_unit(session: AsyncSession, unit_id: int) -> Unit | None:
     # game plays it (a copy: see app/engine/loader.py merge).
     if context.current() is not None:
         return context.catalog().get("Unit", unit_id)
+    # (An attached leader or support unit is its bodyguard's unit: the two
+    # are one unit - Core Rules 19.04.)
+    bodyguard = (
+        await session.execute(select(Unit.attached_to_id).where(Unit.id == unit_id))
+    ).scalar_one_or_none()
+    if bodyguard is not None:
+        unit_id = bodyguard
     weapons_loader = selectinload(Unit.unit_models).selectinload(UnitModel.weapons)
     wargear_loader = selectinload(Unit.unit_models).selectinload(UnitModel.wargear)
     model_loader = selectinload(Unit.unit_models).selectinload(UnitModel.model)
