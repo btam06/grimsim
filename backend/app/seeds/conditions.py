@@ -40,6 +40,7 @@ from app.combat_rules.conditions import (
     ANTI_WALKER_2,
     ATTACKER_DAMAGED,
     ATTACKER_IS_BATTLELINE,
+    ATTACKER_IS_VEHICLE,
     BEYOND_HALF_RANGE_ATTACK,
     ATTACKER_LED_BY_CHARACTER,
     CHARGED,
@@ -231,6 +232,11 @@ CORE_ENTRIES = [
         ATTACKER_IS_BATTLELINE,
         "Attacker is Battleline",
         "The attacking unit contains a BATTLELINE model. Applies at every step.",
+    ),
+    (
+        ATTACKER_IS_VEHICLE,
+        "Attacker is Vehicle",
+        "The attacking unit contains a VEHICLE model. Applies at every step.",
     ),
     (
         TARGET_NOT_MONSTER_OR_VEHICLE,

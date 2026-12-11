@@ -791,6 +791,22 @@ class ArmyListOut(BaseModel):
 
 
 
+class ListImportIn(BaseModel):
+    # An army list exported as text (see app/services/list_building/
+    # text_import.py), to make a list of.
+    text: str
+    user_id: int | None = None
+
+
+class ListImportOut(BaseModel):
+    # The list made, and what couldn't be imported as written (or was
+    # priced differently from the text).
+    list: ArmyListOut
+    unit_count: int
+    warnings: list[str]
+    repriced: list[str]
+
+
 class UserIn(BaseModel):
     name: str
 

@@ -24,6 +24,7 @@ from app.routers import (
     factions,
     games,
     keywords,
+    list_import,
     lists,
     missions,
     ml,
@@ -95,6 +96,7 @@ app.include_router(weapons.router)
 app.include_router(wargear.router)
 app.include_router(wargear_abilities.router)
 app.include_router(units.router)
+app.include_router(list_import.router)
 app.include_router(lists.router)
 app.include_router(users.router)
 app.include_router(accounts.router)

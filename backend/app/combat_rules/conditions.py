@@ -44,6 +44,7 @@ MOVED_LESS_THAN_3 = "moved_less_than_3"
 TARGET_MONSTER_OR_VEHICLE = "target_monster_or_vehicle"
 RANGED_MOVED_LESS_THAN_3 = "ranged_moved_less_than_3"
 ATTACKER_IS_BATTLELINE = "attacker_is_battleline"
+ATTACKER_IS_VEHICLE = "attacker_is_vehicle"
 TARGET_NOT_MONSTER_OR_VEHICLE = "target_not_monster_or_vehicle"
 CRITICAL_HIT_NOT_MONSTER_OR_VEHICLE = "critical_hit_not_monster_or_vehicle"
 RILED_UP_RANGED_CRITICAL_HIT = "riled_up_ranged_critical_hit"
@@ -321,6 +322,12 @@ def attacker_is_battleline(context: dict) -> bool:
     # True at every step (like `always`) when the attacking unit contains a
     # BATTLELINE model (e.g. Conqueror Imperative's improved AP).
     return "BATTLELINE" in context.get("attacker_keywords", set())
+
+
+def attacker_is_vehicle(context: dict) -> bool:
+    # True at every step (like `always`) when the attacking unit contains a
+    # VEHICLE model (e.g. Methodical Brutality's +1 to wound).
+    return "VEHICLE" in context.get("attacker_keywords", set())
 
 
 
@@ -689,6 +696,7 @@ CORE_CONDITIONS = {
     TARGET_MONSTER_OR_VEHICLE: target_monster_or_vehicle,
     RANGED_MOVED_LESS_THAN_3: ranged_moved_less_than_3,
     ATTACKER_IS_BATTLELINE: attacker_is_battleline,
+    ATTACKER_IS_VEHICLE: attacker_is_vehicle,
     TARGET_NOT_MONSTER_OR_VEHICLE: target_not_monster_or_vehicle,
     CRITICAL_HIT_NOT_MONSTER_OR_VEHICLE: critical_hit_not_monster_or_vehicle,
     RILED_UP_RANGED_CRITICAL_HIT: riled_up_ranged_critical_hit,

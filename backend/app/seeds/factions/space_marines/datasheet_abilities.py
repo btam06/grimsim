@@ -16,6 +16,7 @@ from app.combat_rules.conditions import (
     PRE_WEAPON,
     RANGED_ATTACK,
     STRENGTH_EXCEEDS_TOUGHNESS,
+    TARGET_MODEL_CHARACTER,
     TARGET_MONSTER_OR_VEHICLE,
     TARGET_NOT_MONSTER_OR_VEHICLE,
     TARGET_WITHIN_9,
@@ -25,18 +26,21 @@ from app.combat_rules.effects import (
     ADD_EXTRA_HIT,
     AUTO_PASS_WOUND,
     FEEL_NO_PAIN_4,
+    FEEL_NO_PAIN_5,
     IMPROVE_AP,
     MINUS_ONE_TO_HIT,
     MINUS_ONE_TO_WOUND,
     PLUS_ONE_STRENGTH,
     PLUS_ONE_TO_SAVE,
     PLUS_ONE_TO_WOUND,
+    PLUS_ONE_TOUGHNESS,
     PLUS_TWO_STRENGTH,
     PRECISION,
     REROLL_ATTACKS,
     REROLL_DAMAGE,
     REROLL_HAZARD,
     REROLL_HIT_ONES,
+    REROLL_ONE_HIT_OR_WOUND,
     REROLL_WOUND_ONES,
 )
 from app.seeds.factions.space_marines.conditions import (
@@ -356,10 +360,39 @@ ENTRIES = [
         [],
         [],
     ),
+    # Medusa's Wrath (Iron Hands).
+    (
+        # Its "otherwise" choice, as one re-roll of a hit or wound roll (the
+        # damage roll and the all-three choice near Caanok Var or Iron Father
+        # Feirros aren't modelled).
+        "Armoured Wrath",
+        "Each time a friendly ADEPTUS ASTARTES unit is selected to shoot or selected to "
+        "fight, apply one of the following when resolving those attacks: if that unit is "
+        "within 6\" of a friendly CANNOK VAR/IRON FATHER FEIRROS unit, it can re-roll one hit "
+        "roll, one wound roll and one damage roll; otherwise it can re-roll one hit roll, or "
+        "one wound roll, or one damage roll.",
+        [ALWAYS],
+        [REROLL_ONE_HIT_OR_WOUND],
+    ),
+    (
+        # Its +1 T is in RULES below.
+        "The Flesh is Weak",
+        "This model has +1 T and Feel No Pain 5+.",
+        [ALWAYS],
+        [FEEL_NO_PAIN_5],
+    ),
 ]
 
 # Code-defined rules for abilities above: {ability name: [Rule, ...]}.
 RULES = {
+    "The Flesh is Weak": [
+        Rule(
+            conditions=(TARGET_MODEL_CHARACTER,),
+            effects=(PLUS_ONE_TOUGHNESS,),
+            side="defender",
+            description="+1 Toughness for the bearer (the CHARACTER model in its unit).",
+        ),
+    ],
     "Dutiful Tenacity": [
         Rule(
             conditions=(STRENGTH_EXCEEDS_TOUGHNESS,),

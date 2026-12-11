@@ -16,6 +16,7 @@ import {
   listWeapons,
 } from '../api'
 import ConfirmDialog from './ConfirmDialog'
+import ImportListDialog from './ImportListDialog'
 import ListFormPage from './ListFormPage'
 import ListsListPage from './ListsListPage'
 import UnitFormPage from './UnitFormPage'
@@ -41,6 +42,7 @@ function ListsPanel() {
   const [editingUnit, setEditingUnit] = useState(null)
   // The list waiting on delete confirmation, if any.
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [importing, setImporting] = useState(false)
 
   const refreshLists = () => listLists().then(setLists).catch((err) => setError(err.message))
   const refreshUnits = () => listUnits().then(setUnits).catch((err) => setError(err.message))
@@ -165,6 +167,19 @@ function ListsPanel() {
         onConfirm={() => handleDeleteList(pendingDelete.id)}
         onCancel={() => setPendingDelete(null)}
       />
+      <ImportListDialog
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImported={() => {
+          refreshLists()
+          refreshUnits()
+        }}
+        onOpenList={(list) => {
+          setImporting(false)
+          setEditingList(list)
+          setView('list-form')
+        }}
+      />
       <ListsListPage
         lists={lists}
         factions={factions}
@@ -182,6 +197,7 @@ function ListsPanel() {
           setEditingList(null)
           setView('list-form')
         }}
+        onImport={() => setImporting(true)}
         onDelete={(id) => setPendingDelete(lists.find((l) => l.id === id))}
       />
     </>

@@ -15,6 +15,7 @@ function ListsListPage({
   error,
   onEdit,
   onAddNew,
+  onImport,
   onDelete,
 }) {
   const [dispositions, setDispositions] = useState([])
@@ -48,6 +49,9 @@ function ListsListPage({
       {error && <p className="error">{error}</p>}
       <button type="button" onClick={onAddNew}>
         + Add List
+      </button>{' '}
+      <button type="button" onClick={onImport}>
+        Import List
       </button>
       <FactionFilter
         factions={factions}

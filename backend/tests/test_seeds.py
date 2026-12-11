@@ -970,8 +970,8 @@ async def test_seed_datasheets_fills_in_what_an_existing_model_is_missing(
     session: AsyncSession, fixture_game_data
 ):
     # A model seeded before its datasheet gained things (or that's had some
-    # removed) gets them back - weapons (counting copies), wargear, abilities,
-    # faction abilities, and abilities on existing weapons - while a user's
+    # removed) gets them back - keywords, weapons (counting copies), wargear,
+    # abilities, faction abilities, and abilities on existing weapons - while a user's
     # edit to an existing weapon is left alone.
     await run_all(session)
     trooper = (await _test_squad(session))["Test Trooper"]
@@ -986,6 +986,7 @@ async def test_seed_datasheets_fills_in_what_an_existing_model_is_missing(
     await session.delete(scope)
     trooper.abilities = []
     trooper.faction_abilities = []
+    trooper.keywords = [k for k in trooper.keywords if k.name != "BATTLELINE"]
     rifle.abilities = [a for a in rifle.abilities if a.name != "Heavy"]
     rifle.attacks = "9"  # a user edit
     await session.commit()
@@ -1001,6 +1002,7 @@ async def test_seed_datasheets_fills_in_what_an_existing_model_is_missing(
     assert [g.name for g in trooper.wargear] == ["Test Scope"]
     assert [a.name for a in trooper.abilities] == ["Stealth"]
     assert [a.name for a in trooper.faction_abilities] == ["Doctrina Imperatives"]
+    assert {k.name for k in trooper.keywords} == {"INFANTRY", "BATTLELINE"}
 
 
 async def test_canticles_of_the_omnissiah_options():

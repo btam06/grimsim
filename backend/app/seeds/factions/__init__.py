@@ -746,11 +746,11 @@ async def seed_datasheets(session: AsyncSession) -> None:
     # weapons and wargear) in each faction's datasheets.json.
     #
     # For a model that already exists in its faction (by name), only what it's
-    # missing (by name) is added: faction/datasheet abilities, weapons,
-    # wargear, abilities on same-named weapons, and its base size if it has
-    # none. Nothing existing is changed
+    # missing (by name) is added: keywords, faction/datasheet abilities,
+    # weapons, wargear, abilities on same-named weapons, and its base size if
+    # it has none. Nothing existing is changed
     # or removed, so additions to a datasheet reach previously seeded models
-    # without overwriting edits. (Stats and keywords aren't synced.)
+    # without overwriting edits. (Stats aren't synced.)
     #
     # Must run after keywords, weapon/wargear/datasheet abilities and faction
     # abilities are seeded, since everything is referenced by name - a name
@@ -780,6 +780,7 @@ async def seed_datasheets(session: AsyncSession) -> None:
                     selectinload(Model.wargear).selectinload(Wargear.abilities),
                     selectinload(Model.abilities),
                     selectinload(Model.faction_abilities),
+                    selectinload(Model.keywords),
                 )
             )
         )
@@ -857,6 +858,13 @@ async def seed_datasheets(session: AsyncSession) -> None:
                                     "faction ability",
                                     datasheet.name,
                                 )
+                            )
+                            changed = True
+                    keyword_names = {k.name for k in model.keywords}
+                    for name in spec.keywords:
+                        if name not in keyword_names:
+                            model.keywords.append(
+                                lookup(keywords, name, "keyword", datasheet.name)
                             )
                             changed = True
                     ability_names = {a.name for a in model.abilities}

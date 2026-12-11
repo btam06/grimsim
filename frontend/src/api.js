@@ -112,6 +112,9 @@ export const listBaseSizes = () => request('/base-sizes')
 export const listEligible = (listId) => request(`/lists/${listId}/eligible`)
 export const createList = (payload) =>
   request('/lists', { method: 'POST', body: JSON.stringify(payload) })
+// Makes a list from one exported as text (the app's "copy as text").
+export const importList = (payload) =>
+  request('/lists/import', { method: 'POST', body: JSON.stringify(payload) })
 export const updateList = (id, payload) =>
   request(`/lists/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
 export const deleteList = (id) => request(`/lists/${id}`, { method: 'DELETE' })
