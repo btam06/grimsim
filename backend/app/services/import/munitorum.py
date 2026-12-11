@@ -23,6 +23,12 @@
 #   "WARGEAR OPTIONS" ("per <item>" lines: on top, per item taken)
 #   "LEADER" / "SUPPORT" / "BODYGUARD UNITS UPDATED" (not points: ignored)
 #
+# A page's units come under a heading ("UNITS"), and some pages list them
+# all again under "EVERY MODEL HAS THE IMPERIUM KEYWORD": what each costs in
+# an army of another faction (e.g. Inquisitor Draxus, allied in) - its
+# entry's `ally_costs`. The same cards also turn up outside either heading,
+# with either cost: on such a page, only those under a heading are read.
+#
 # Fetching needs only the standard library. Importing what's fetched is
 # unit_points.py (next to this).
 
@@ -70,6 +76,10 @@ class UnitEntry:
     wargear: list[WargearCost] = field(default_factory=list)
     # "▲" or "▼" if its points went up or down in this version.
     change: str | None = None
+    # Its costs in an army of another faction whose every model has
+    # `ally_keyword` (IMPERIUM), if the page lists them.
+    ally_costs: list[UnitCost] = field(default_factory=list)
+    ally_keyword: str | None = None
 
 
 @dataclass
@@ -213,6 +223,13 @@ _PART = re.compile(r"^(\d+)\s+(\D.*)$")
 _EXTRA = re.compile(r"^\+\s*(\d+)\s+(\D.*)$")
 _FROM_COPY = re.compile(r"(\d+)(?:ST|ND|RD|TH)\s*\+", re.I)
 _VERSION = re.compile(r"^v\d+(?:\.\d+)*$")
+_ALLY_SECTION = re.compile(r"^EVERY MODEL HAS THE\s+(.+?)\s+KEYWORD$", re.I)
+
+
+def ally_keyword(heading: str | None) -> str | None:
+    # "EVERY MODEL HAS THE IMPERIUM KEYWORD" -> "IMPERIUM"; any other: None.
+    match = _ALLY_SECTION.match(clean(heading or ""))
+    return match.group(1).upper() if match else None
 
 
 def _header(node: Node) -> Node | None:
@@ -332,23 +349,39 @@ def parse_unit(unit: Node, unparsed: list[str]) -> UnitEntry:
 
 
 def parse_faction(slug: str, page_html: str) -> FactionPage:
-    units: dict[str, UnitEntry] = {}
     unparsed: list[str] = []
     title, version = slug, None
-    # (The same card is reachable from more than one row, and can be in more
-    # than one payload: kept by its key.)
+    # Each card by its key, with the heading it's under (None: none before it
+    # in its row's tree). (The same card is reachable from more than one
+    # row, and can be in more than one payload.)
+    cards: dict[tuple[str | None, str], Node] = {}
     for rows in payloads(page_html):
         for row in rows.values():
             tree = resolve(row, rows)
+            section = None
             for node in walk(tree):
                 if node.tag == "h1" and title == slug:
                     title = node.text() or slug
                 if version is None and _VERSION.match(node.text()) and not node.children[1:]:
                     version = node.text()
+                if node.tag == "h3":
+                    section = clean(node.text())
                 if _is_unit(node):
                     key = node.key or text_of(node.children[:1])
-                    if key not in units:
-                        units[key] = parse_unit(node, unparsed)
+                    cards.setdefault((section, key), node)
+    allied = any(ally_keyword(section) for section, _ in cards)
+    units: dict[str, UnitEntry] = {}
+    for (section, key), node in cards.items():
+        if ally_keyword(section) or (allied and section is None):
+            continue
+        if key not in units:
+            units[key] = parse_unit(node, unparsed)
+    for (section, key), node in cards.items():
+        keyword = ally_keyword(section)
+        if keyword and key in units and not units[key].ally_costs:
+            ally = parse_unit(node, [])
+            units[key].ally_costs = ally.costs
+            units[key].ally_keyword = keyword
     # (Detachments' cards look like units' - with no costs.)
     units = {k: u for k, u in units.items() if u.costs or u.wargear}
     return FactionPage(slug=slug, title=title, version=version,

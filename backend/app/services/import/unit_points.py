@@ -36,7 +36,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import (
-    Faction, FactionUnit, Model, PointsSource, Unit, UnitModel, UnitPointCost, UnitWargearCost,
+    Faction, FactionUnit, Model, PointsSource, Unit, UnitAllyPointCost, UnitModel, UnitPointCost,
+    UnitWargearCost,
 )
 from app.services.unit_points import _singular, item_name
 from app.services.unit_points import norm as _norm
@@ -168,6 +169,9 @@ async def import_pages(
         unit_id = ids[(faction, name)]
         await session.execute(delete(UnitPointCost).where(UnitPointCost.faction_unit_id == unit_id))
         await session.execute(
+            delete(UnitAllyPointCost).where(UnitAllyPointCost.faction_unit_id == unit_id)
+        )
+        await session.execute(
             delete(UnitWargearCost).where(UnitWargearCost.faction_unit_id == unit_id)
         )
         seen = set()
@@ -182,6 +186,19 @@ async def import_pages(
                     composition=[list(p) for p in cost.composition] if cost.composition else None,
                 )
             )
+        # (Its costs in another faction's army, if they differ.)
+        ally = {(c.from_copy, c.models, c.points): c for c in match.entry.ally_costs}
+        if match.entry.ally_keyword and sorted(ally) != sorted(seen):
+            for cost in ally.values():
+                session.add(
+                    UnitAllyPointCost(
+                        faction_unit_id=unit_id, from_copy=cost.from_copy, models=cost.models,
+                        points=cost.points, keyword=match.entry.ally_keyword,
+                        composition=(
+                            [list(p) for p in cost.composition] if cost.composition else None
+                        ),
+                    )
+                )
         names = set()
         for gear in match.entry.wargear:
             if gear.name.lower() not in names:
@@ -316,6 +333,14 @@ def _page_from_json(data: dict) -> FactionPage:
                     for c in u["costs"]
                 ],
                 wargear=[munitorum.WargearCost(w["name"], w["points"]) for w in u["wargear"]],
+                ally_costs=[
+                    munitorum.UnitCost(
+                        c["from_copy"], c["models"], c["points"],
+                        [tuple(p) for p in c["composition"]] if c.get("composition") else None,
+                    )
+                    for c in u.get("ally_costs", [])
+                ],
+                ally_keyword=u.get("ally_keyword"),
             )
             for u in data["units"]
         ],

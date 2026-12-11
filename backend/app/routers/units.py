@@ -439,12 +439,18 @@ async def _price(
     # The unit's points: from its datasheet's costs (the Munitorum Field
     # Manual's - see app/services/unit_points.py). A datasheet the manual
     # hasn't got: as given (by the API - list building doesn't ask), else
-    # what the unit had, else 0.
+    # what the unit had, else 0. In a list of another faction, at its allied
+    # costs (if it has them - e.g. Inquisitor Draxus).
     copy = await unit_points.copy_number(
         session, payload.list_id, payload.faction_unit_id, unit_id
     )
+    list_faction_id = (
+        await session.scalar(select(ArmyList.faction_id).where(ArmyList.id == payload.list_id))
+        if payload.list_id is not None
+        else None
+    )
     points = await unit_points.price_unit(
-        session, payload.faction_unit_id, copy, unit_models, models
+        session, payload.faction_unit_id, copy, unit_models, models, list_faction_id
     )
     if points is not None:
         return points

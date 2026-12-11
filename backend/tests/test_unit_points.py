@@ -365,3 +365,75 @@ async def test_price_preview_prices_the_unit_as_saving_would(
     assert await price(payload(6)) == 160
     # (Nothing saved.)
     assert (await client.get("/units")).json() == []
+
+
+# --- allied costs ("EVERY MODEL HAS THE IMPERIUM KEYWORD") ----------------------
+
+
+def test_parses_a_pages_allied_costs_from_their_own_section():
+    # The Imperial Agents page: every unit under UNITS, then again under
+    # EVERY MODEL HAS THE IMPERIUM KEYWORD at its cost allied into another
+    # army - and stray copies of the cards, outside either heading, with
+    # either cost (ignored).
+    card = "flex flex-col space-y-1 m-1 print:break-inside-avoid-page"
+
+    def draxus(points):
+        return _el("div", [
+            _el("div", "INQUISITOR DRAXUS", "bg-slate-500 text-xl"),
+            _section("YOUR UNIT COSTS", [("1 model", _el("span", f"{points} pts"))]),
+        ], card, key="draxus")
+
+    rows = {
+        "0": _el("main", [
+            _el("h1", "IMPERIAL AGENTS"),
+            _el("h3", "UNITS"),
+            _el("div", [draxus(75)]),
+            _el("h3", ["EVERY MODEL HAS THE ", _el("span", "IMPERIUM"), " KEYWORD"]),
+            _el("div", [draxus(110)]),
+        ]),
+        "1": draxus(110),
+    }
+    page = munitorum.parse_faction("imperial-agents", _page(rows))
+    (unit,) = page.units
+    assert unit.costs == [UnitCost(1, 1, 75)]
+    assert unit.ally_costs == [UnitCost(1, 1, 110)] and unit.ally_keyword == "IMPERIUM"
+
+
+async def test_an_allied_unit_is_priced_at_its_allied_costs(
+    client: AsyncClient, session: AsyncSession, faction_id: int
+):
+    from types import SimpleNamespace
+
+    from app.models import Faction, UnitAllyPointCost
+
+    model_id, weapon_id, faction_unit_id, list_id = await _setup(client, faction_id)
+    entry = UnitEntry("TACTICAL SQUAD", [UnitCost(1, 5, 80)],
+                      ally_costs=[UnitCost(1, 5, 100)], ally_keyword="IMPERIUM")
+    await unit_points.import_pages(session, [_manual(entry)])
+    allied = (
+        await session.execute(
+            select(UnitAllyPointCost).where(UnitAllyPointCost.faction_unit_id == faction_unit_id)
+        )
+    ).scalars().all()
+    assert [(a.points, a.keyword) for a in allied] == [(100, "IMPERIUM")]
+
+    other = Faction(name="Host Faction")
+    session.add(other)
+    await session.commit()
+    models = [SimpleNamespace(name="Marine", is_leader=False, is_support=False)] * 5
+    unit_models = [SimpleNamespace(weapons=[], wargear=[])] * 5
+
+    async def price(list_faction_id):
+        return await pricing.price_unit(
+            session, faction_unit_id, 1, unit_models, models, list_faction_id
+        )
+
+    assert await price(faction_id) == 80  # its own faction's list
+    assert await price(None) == 80  # not in a list
+    assert await price(other.id) == 100  # allied into another
+
+    # A unit whose cost is the same either way has no allied costs.
+    same = UnitEntry("TACTICAL SQUAD", [UnitCost(1, 5, 80)],
+                     ally_costs=[UnitCost(1, 5, 80)], ally_keyword="IMPERIUM")
+    await unit_points.import_pages(session, [_manual(same)])
+    assert await price(other.id) == 80

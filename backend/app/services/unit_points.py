@@ -8,6 +8,10 @@
 # e.g. the 3rd and on pay "Your 3rd+ Units Cost"), plus each wargear item
 # with a cost, per item. Enhancements and upgrades are added on top
 # elsewhere, as before.
+#
+# A unit in a list of another faction (allied in - e.g. Inquisitor Draxus in
+# a Space Marines list) pays its allied costs, the manual's "EVERY MODEL HAS
+# THE IMPERIUM KEYWORD" section (UnitAllyPointCost), if it has them.
 
 from __future__ import annotations
 
@@ -18,7 +22,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import ArmyList, FactionUnit, Unit, UnitModel, UnitPointCost, UnitWargearCost
+from app.models import (
+    ArmyList,
+    FactionUnit,
+    Unit,
+    UnitAllyPointCost,
+    UnitModel,
+    UnitPointCost,
+    UnitWargearCost,
+)
 
 
 def norm(name: str) -> str:
@@ -128,10 +140,12 @@ def price(
 
 
 async def leader_costs(
-    session: AsyncSession, models: list, faction_id: int | None
+    session: AsyncSession, models: list, faction_id: int | None,
+    list_faction_id: int | None = None,
 ) -> dict[str, tuple[list[UnitPointCost], list[UnitWargearCost]]]:
     # Each attached model's datasheet's costs (see attached), by norm(name):
-    # the datasheet of its name - its unit's faction's first.
+    # the datasheet of its name - its unit's faction's first - at its allied
+    # costs if that's not the list's faction (`list_faction_id`).
     names = {norm(models[i].name) for i in attached(models)}
     if not names:
         return {}
@@ -140,7 +154,8 @@ async def leader_costs(
     for unit_id, name, unit_faction in sorted(rows, key=lambda r: r[2] != faction_id):
         key = norm(name)
         if key in names and key not in found:
-            costs = await costs_for(session, unit_id)
+            allied = list_faction_id is not None and unit_faction != list_faction_id
+            costs = await costs_for(session, unit_id, allied)
             if costs[0]:
                 found[key] = costs
     return found
@@ -152,22 +167,36 @@ async def price_unit(
     copy: int,
     unit_models: list[UnitModel],
     models: list,
+    list_faction_id: int | None = None,
 ) -> int | None:
-    # price, its costs looked up.
-    costs, wargear = await costs_for(session, faction_unit_id)
-    if not costs:
-        return None
+    # price, its costs looked up - its allied costs (see UnitAllyPointCost)
+    # if it's in a list of another faction (`list_faction_id`), and has them.
     faction_id = await session.scalar(
         select(FactionUnit.faction_id).where(FactionUnit.id == faction_unit_id)
     )
-    leaders = await leader_costs(session, models, faction_id)
+    allied = list_faction_id is not None and faction_id != list_faction_id
+    costs, wargear = await costs_for(session, faction_unit_id, allied)
+    if not costs:
+        return None
+    leaders = await leader_costs(session, models, faction_id, list_faction_id)
     return price(costs, wargear, copy, unit_models, models, leaders)
 
 
 async def costs_for(
-    session: AsyncSession, faction_unit_id: int
+    session: AsyncSession, faction_unit_id: int, allied: bool = False
 ) -> tuple[list[UnitPointCost], list[UnitWargearCost]]:
-    costs = (
+    # Its costs and wargear costs - `allied`: its costs in another faction's
+    # army instead, if it has any.
+    ally = (
+        (
+            await session.execute(
+                select(UnitAllyPointCost).where(UnitAllyPointCost.faction_unit_id == faction_unit_id)
+            )
+        ).scalars().all()
+        if allied
+        else []
+    )
+    costs = list(ally) or (
         await session.execute(
             select(UnitPointCost).where(UnitPointCost.faction_unit_id == faction_unit_id)
         )
@@ -225,6 +254,7 @@ async def reprice(
         new = await price_unit(
             session, unit.faction_unit_id, copy, unit.unit_models,
             [um.model for um in unit.unit_models],
+            unit.army_list.faction_id if unit.army_list else None,
         )
         if new is not None and new != unit.points:
             changed.append((unit, unit.points, new))
