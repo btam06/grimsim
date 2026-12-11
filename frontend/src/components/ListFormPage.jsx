@@ -105,9 +105,6 @@ function ListFormPage({
   const [dispositions, setDispositions] = useState([])
   // The unit whose datasheet is open.
   const [datasheetUnit, setDatasheetUnit] = useState(null)
-  // Whether it was opened from the codex (just the datasheet, without the
-  // units attached to that one).
-  const [fromCodex, setFromCodex] = useState(false)
   // The list being edited shown as its form and units ('edit' - the
   // Retracta tab) or as its codex ('codex').
   const [view, setView] = useState('edit')
@@ -185,7 +182,7 @@ function ListFormPage({
   const wargearName = (id) => wargear.find((g) => g.id === id)?.name ?? `#${id}`
   const factionUnitName = (id) => factionUnits.find((fu) => fu.id === id)?.name ?? `#${id}`
   // The open unit's datasheet shows its attached leaders' too.
-  const datasheetAttached = datasheetUnit && !fromCodex ? attachedTo(datasheetUnit) : []
+  const datasheetAttached = datasheetUnit ? attachedTo(datasheetUnit) : []
   // The codex: every unit (attached ones too), by battlefield role, then by
   // datasheet name.
   const categoryOrder = [...UNIT_CATEGORIES.map((c) => c.label), 'Other']
@@ -200,12 +197,7 @@ function ListFormPage({
   // to it (each its own entry, under it).
   const renderUnit = (u) => (
     <li key={u.id}>
-      <DatasheetButton
-        onClick={() => {
-          setFromCodex(false)
-          setDatasheetUnit(u)
-        }}
-      />
+      <DatasheetButton onClick={() => setDatasheetUnit(u)} />
       {factionUnitName(u.faction_unit_id)} — {u.points}pts
       {u.upgrade_id !== null && ` — Upgrade: ${enhancementLabel(u.upgrade_id)}`}
       {u.unit_models.length > 0 && (
@@ -504,10 +496,7 @@ function ListFormPage({
               models={models}
               weapons={weapons}
               wargear={wargear}
-              onOpen={(u) => {
-                setFromCodex(true)
-                setDatasheetUnit(u)
-              }}
+              onOpen={setDatasheetUnit}
             />
           ) : (
             unitGroups.map((group) => (

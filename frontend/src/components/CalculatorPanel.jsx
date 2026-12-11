@@ -496,6 +496,14 @@ function CalculatorPanel() {
     return entries
   }
   const defendingUnit = useMemo(() => combinedUnit(defendingUnitId), [units, defendingUnitId])
+  // A side's datasheet: its own unit's, then each attached unit's.
+  const datasheetOf = (unit) =>
+    unit?.attached
+      ? {
+          unit: units.find((u) => u.id === unit.id),
+          attached: unit.attached.map((a) => ({ unit: a, title: `${sheetName(a)} (attached)` })),
+        }
+      : { unit }
   const datasheetData = {
     models,
     weapons,
@@ -672,7 +680,7 @@ function CalculatorPanel() {
                 placeholder={attackingListId ? 'Select attacking unit' : 'Select a list first'}
               />
             </Field>
-            <UnitDatasheet unit={attackingUnit} data={datasheetData} />
+            <UnitDatasheet {...datasheetOf(attackingUnit)} data={datasheetData} />
           </fieldset>
           <button
             type="button"
@@ -703,7 +711,7 @@ function CalculatorPanel() {
                 placeholder={defendingListId ? 'Select defending unit' : 'Select a list first'}
               />
             </Field>
-            <UnitDatasheet unit={defendingUnit} data={datasheetData} />
+            <UnitDatasheet {...datasheetOf(defendingUnit)} data={datasheetData} />
           </fieldset>
         </div>
         <fieldset className="form-section">

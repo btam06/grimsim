@@ -227,12 +227,19 @@ export function DatasheetContent({ unit, data, showBases = true }) {
   )
 }
 
-// The datasheet, collapsed under a "Datasheet" label.
-function UnitDatasheet({ unit, data }) {
+// The datasheet, collapsed under a "Datasheet" label, followed by those of
+// any units attached to it ({ unit, title }).
+function UnitDatasheet({ unit, data, attached = [] }) {
   if (!unit) return null
   return (
     <CardTextAccordion label="Datasheet" className="datasheet-accordion">
       <DatasheetContent unit={unit} data={data} />
+      {attached.map((a) => (
+        <div key={a.unit.id} className="datasheet-attached">
+          <h3>{a.title}</h3>
+          <DatasheetContent unit={a.unit} data={data} />
+        </div>
+      ))}
     </CardTextAccordion>
   )
 }
