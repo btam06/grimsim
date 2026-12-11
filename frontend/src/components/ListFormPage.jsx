@@ -1,5 +1,10 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faPencil, faScroll } from '@fortawesome/free-solid-svg-icons'
+import {
+  faFeatherPointed,
+  faHammer,
+  faPencil,
+  faScroll,
+} from '@fortawesome/free-solid-svg-icons'
 import { useEffect, useState } from 'react'
 import {
   createList,
@@ -11,6 +16,7 @@ import {
 import CodexView from './CodexView'
 import DatasheetDialog from './DatasheetDialog'
 import Field from './Field'
+import ImportListForm from './ImportListForm'
 import Select from './Select'
 import { CopyButton, DatasheetButton, DeleteButton, EditButton } from './IconButtons'
 import { listPoints } from '../listPoints'
@@ -88,6 +94,8 @@ function ListFormPage({
   detachmentRules = [],
   onSaved,
   onCancel,
+  // A new list was imported from text (it's then opened).
+  onImported,
   onUnitsChanged,
   onAddUnit,
   onEditUnit,
@@ -103,6 +111,8 @@ function ListFormPage({
   // The list being edited shown as its form and units ('edit' - the
   // Retracta tab) or as its codex ('codex').
   const [view, setView] = useState('edit')
+  // A new list: built here, or imported from text.
+  const [importing, setImporting] = useState(false)
   const codex = Boolean(editingList) && view === 'codex'
   useEffect(() => {
     listDispositions()
@@ -322,8 +332,50 @@ function ListFormPage({
           </button>
         </div>
       )}
+      {!editingList && (
+        <div className="tabs subtabs list-view-tabs">
+          <button
+            type="button"
+            className={importing ? '' : 'active'}
+            onClick={() => setImporting(false)}
+          >
+            <FontAwesomeIcon icon={faHammer} /> Fabrica
+          </button>
+          <button
+            type="button"
+            className={importing ? 'active' : ''}
+            onClick={() => setImporting(true)}
+          >
+            <FontAwesomeIcon icon={faFeatherPointed} /> Transcribe
+          </button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
-      {!codex && (
+      {importing && (
+        <ImportListForm
+          name={form.name}
+          userId={form.user_id}
+          onOpenList={onImported}
+          onDone={onSaved}
+          onCancel={onCancel}
+        >
+          <Field label="Name">
+            <input
+              value={form.name}
+              placeholder="As the text names it"
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </Field>
+          <Field label="Owner">
+            <Select
+              options={[{ id: '', name: 'No owner' }, ...users]}
+              value={form.user_id}
+              onChange={(user_id) => setForm({ ...form, user_id })}
+            />
+          </Field>
+        </ImportListForm>
+      )}
+      {!codex && !importing && (
         <form onSubmit={handleSubmit}>
           <Field label="Name">
             <input

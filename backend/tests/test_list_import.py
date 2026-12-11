@@ -169,3 +169,14 @@ async def test_import_needs_a_faction_it_knows(client: AsyncClient, faction_id: 
         "/lists/import", json={"text": "L (1,000 Points)\nNobody\nCHARACTERS\nX10 Points\n"}
     )
     assert response.status_code == 400
+
+
+async def test_import_takes_a_name_and_owner(
+    client: AsyncClient, session: AsyncSession, faction_id: int
+):
+    await _setup(client, session, faction_id)
+    user_id = (await client.post("/users", json={"name": "Player"})).json()["id"]
+    body = (
+        await client.post("/lists/import", json={"text": TEXT, "name": "Mine", "user_id": user_id})
+    ).json()
+    assert body["list"]["name"] == "Mine" and body["list"]["user_id"] == user_id

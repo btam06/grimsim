@@ -1848,3 +1848,9 @@ section .app-dialog form {
 .import-result h4 {
   margin: 0.75rem 0 0.25rem;
 }
+
+/* (The form's a flex row: the hint and text take a row of their own.) */
+.import-form .hint,
+.import-form .import-text {
+  flex: 1 1 100%;
+}

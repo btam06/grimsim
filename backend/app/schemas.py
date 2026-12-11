@@ -793,8 +793,10 @@ class ArmyListOut(BaseModel):
 
 class ListImportIn(BaseModel):
     # An army list exported as text (see app/services/list_building/
-    # text_import.py), to make a list of.
+    # text_import.py), to make a list of - named `name`, if given, rather
+    # than as the text names it.
     text: str
+    name: str | None = None
     user_id: int | None = None
 
 

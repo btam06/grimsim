@@ -241,7 +241,7 @@ async def import_list(payload: ListImportIn, session: AsyncSession = Depends(get
                 f"Disposition {disposition.name} isn't one the list's detachments offer; left out"
             )
     list_payload = ArmyListIn(
-        name=parsed.name or "Imported list",
+        name=(payload.name or "").strip() or parsed.name or "Imported list",
         points_limit=_points_limit(parsed.points or header["points"]),
         faction_id=faction.id,
         detachment_ids=[d.id for d in chosen],
