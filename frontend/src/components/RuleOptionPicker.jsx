@@ -9,7 +9,7 @@ export function Described({ description, children }) {
   return (
     <>
       {children}{' '}
-      <Tooltip title={description} placement="top" arrow>
+      <Tooltip title={<span className="card-text">{description}</span>} placement="top" arrow>
         <span className="described-icon" tabIndex={0} aria-label={description}>
           <FontAwesomeIcon icon={faCircleInfo} />
         </span>

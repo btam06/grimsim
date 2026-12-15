@@ -68,7 +68,7 @@ function DatasheetAbilitiesPanel() {
       </form>
       <ul>
         {abilities.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="card-text">
             #{item.id} {item.name}
             {item.description ? ` — ${item.description}` : ''}
             {item.condition_ids.length > 0 &&

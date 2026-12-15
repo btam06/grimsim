@@ -188,7 +188,9 @@ export function DatasheetContent({ unit, data, showBases = true }) {
                       </li>
                     )}
                     {abilities.map((a) => (
-                      <li key={a.id}>
+                      // (card-text: keeps a description's line breaks - e.g.
+                      // Rod of the War Forge's bulleted options.)
+                      <li key={a.id} className="card-text">
                         <strong>{a.name}</strong>
                         {a.description && `: ${a.description}`}
                       </li>

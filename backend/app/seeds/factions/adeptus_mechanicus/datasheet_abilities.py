@@ -71,6 +71,20 @@ BENEDICTIONS = "Benedictions of the Omnissiah"
 PANEGYRIC_PROCESSION = "Panegyric Procession"
 CITATION_IN_SAVAGERY = "Citation in Savagery"
 AUTOSERMON = "Data-blessed Autosermon"
+# (One Icon of War ability per line - the frontend keeps the line breaks.)
+ROD_OF_THE_WAR_FORGE_TEXT = (
+    "In your Command phase, select one of the abilities in the Icon of War section. Until the "
+    "start of your next Command phase, this model has that ability.\n"
+    "  \u2022 Fanatical Devotion: select one friendly SKITARII or THULIA GHULD unit within 6\" of "
+    "this model. Until the start of your next Command phase, that unit is eligible to shoot and "
+    "declare a charge in a turn in which it Advanced.\n"
+    "  \u2022 Adaptive Tactics: select one friendly SKITARII or THULIA GHULD unit within 6\" of "
+    "this model. Until the start of your next Command phase, that unit is eligible to shoot and "
+    "declare a charge in a turn in which it Fell Back.\n"
+    "  \u2022 The Fires of Mars: select one friendly SKITARII or THULIA GHULD unit within 6\" of "
+    "this model. Until the start of your next Command phase, the Conqueror Imperative and "
+    "Protector Imperative are both active for that unit."
+)
 
 # Adeptus Mechanicus datasheet abilities - see app/seeds/datasheet_abilities.py
 # for what each of these holds. Core abilities (e.g. Stealth) are defined there.
@@ -264,15 +278,7 @@ ENTRIES = [
     (
         # Its Icon of War abilities are in OPTIONS below.
         "Rod of the War Forge",
-        "In your Command phase, select one of the abilities in the Icon of War section. Until "
-        "the start of your next Command phase, this model has that ability. Fanatical "
-        "Devotion: select one friendly SKITARII or THULIA GHULD unit within 6\" of this model; "
-        "until the start of your next Command phase, that unit is eligible to shoot and "
-        "declare a charge in a turn in which it Advanced. Adaptive Tactics: as Fanatical "
-        "Devotion, but in a turn in which it Fell Back. The Fires of Mars: select one friendly "
-        "SKITARII or THULIA GHULD unit within 6\" of this model; until the start of your next "
-        "Command phase, the Conqueror Imperative and Protector Imperative are both active for "
-        "that unit.",
+        ROD_OF_THE_WAR_FORGE_TEXT,
         [],
         [],
     ),
