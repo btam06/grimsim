@@ -285,6 +285,13 @@ def available(game: Game, seat: int | None = None, steps: bool = True) -> list[A
                 if activation.reason is None:
                     activation.targets = _targets(game, unit, model, how)
                     activation.options = list(how.get("options", ()))
+                    if (other := how.get("other_than")) is not None:
+                        # (Only those the army didn't select with that one -
+                        # e.g. Data-blessed Autosermon: the other Benediction.)
+                        taken = _army_options(game, player.seat, other)
+                        activation.options = [o for o in activation.options if o not in taken]
+                        if not taken or not activation.options:
+                            activation.reason = f"{other} hasn't been selected"
                     if how.get("target") in ("enemy", "friendly") and not activation.targets:
                         activation.reason = "there's nothing it could target"
                 found.append(activation)
@@ -469,6 +476,59 @@ def _choose(game: Game, a: Activation, target, option) -> dict:
     return {"note": f"{a.unit.label}: {option} until the next battle round"}
 
 
+def _option(game: Game, a: Activation, target, option) -> dict:
+    # One of the ability's options made active (see lasting_options): for the
+    # army's units that have the ability for the rest of the battle (e.g.
+    # Benedictions of the Omnissiah), or, with "lasts": "next_command", for
+    # this unit until the start of its player's next Command phase (e.g.
+    # Data-blessed Autosermon) - kept as a mark of kind OPTION + ability +
+    # option.
+    from app.services.in_game import mission_state
+
+    seat = deployment.owner(game, a.unit).seat
+    mission_state.mark(game, seat, f"{OPTION}{a.ability}:{option}", a.unit.id)
+    if a.how.get("lasts") == "battle":
+        return {"note": f"{option} is active for the rest of the battle"}
+    return {"note": f"{a.unit.label}: {option} until the start of your next Command phase"}
+
+
+def _option_marks(game: Game, seat: int, ability: str) -> list:
+    prefix = f"{OPTION}{ability}:"
+    return [m for m in game.marked_units if m.seat == seat and not m.ended and m.kind.startswith(prefix)]
+
+
+def _army_options(game: Game, seat: int, ability: str) -> set[str]:
+    # The options the player's army made active with the ability.
+    prefix = f"{OPTION}{ability}:"
+    return {m.kind[len(prefix):] for m in _option_marks(game, seat, ability)}
+
+
+def lasting_options(game: Game, unit: Unit) -> list[str]:
+    # The options abilities used with the "option" effect make active for
+    # the unit now (whether it has the ability they're from is for the
+    # combat calculator to decide - see routers/combat.py _active_options).
+    from app.services.in_game.unit_effects import turn_index
+
+    seat = deployment.owner(game, unit).seat
+    found = []
+    for name, how in _config().items():
+        if how["effect"] != "option":
+            continue
+        prefix = f"{OPTION}{name}:"
+        for m in _option_marks(game, seat, name):
+            if how.get("lasts") != "battle":
+                if m.unit_id != unit.id or m.turn_seat is None:
+                    continue
+                used, now = turn_index(game, m.battle_round, m.turn_seat), turn_index(game)
+                # (The rest of that turn, and the next unless it's theirs.)
+                if not (now == used or (now == used + 1 and game.turn_seat != seat)):
+                    continue
+            option = m.kind[len(prefix):]
+            if option not in found:
+                found.append(option)
+    return found
+
+
 def _mortals_table(game: Game, a: Activation, target, option) -> dict:
     # A D6 against the target, read from the table's bands ((low, high, who,
     # dice)): mortal wounds to the target - or to its own unit ("self") - e.g.
@@ -638,6 +698,7 @@ EFFECTS = {
     "embark": _embark,
     "empowered": _empowered,
     "choose": _choose,
+    "option": _option,
     "plague": _plague,
     "mortals_table": _mortals_table,
     "fights_first": _fights_first,
@@ -664,6 +725,7 @@ EFFECT_TARGET_CHECKS = {
 HALVED = "halved"
 FLY_PULSED = "fly_pulsed"
 CHOSEN = "chosen:"
+OPTION = "option:"
 PLAGUE = "plague:"
 FIGHTS_FIRST = "fights_first@"
 NEAR = "near:"

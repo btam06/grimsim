@@ -295,6 +295,9 @@ class _Target:
     deadly_demise    : bool = False
     # -1 Damage for each attack allocated to it (e.g. Implacable Resilience).
     minus_one_damage : bool = False
+    # Each attack allocated to it has Damage 1 (e.g. Mantle of the
+    # Gnosticarch).
+    damage_one       : bool = False
     # Defender rules only this model has (from a per-model detachment rule,
     # e.g. War-Form Mantles: TECH-PRIEST models have a 4+ invulnerable save),
     # applied to an attack once it's allocated to this model.
@@ -922,7 +925,13 @@ def resolve_combat(
             "target_model_keywords": enhancement_rules.model_keywords(defender, unit_model),
             # (Its datasheet abilities' names - e.g. for "other CHARACTER
             # models", the one with the ability aside: Veteran Bodyguard.)
-            "target_model_abilities": {a.name for a in unit_model.model.abilities},
+            # (And those its enhancement gives it - e.g. Mantle of the
+            # Gnosticarch.)
+            "target_model_abilities": {a.name for a in unit_model.model.abilities}
+            | {
+                a.name
+                for a in enhancement_rules.model_granted_datasheet_abilities(defender, unit_model)
+            },
             "target_model_name": unit_model.model.name,
             "defender_unit_model_names": defender_unit_model_names,
             "defender_keywords": defender_keywords,
@@ -982,6 +991,7 @@ def resolve_combat(
             invulnerable_ranged_only=unit_model.model.invulnerable_ranged_only,
             ranged_invulnerable=model_states[id(unit_model)].get("ranged_invulnerable"),
             minus_one_damage=bool(model_states[id(unit_model)].get("minus_one_damage")),
+            damage_one=bool(model_states[id(unit_model)].get("damage_one")),
             remaining_wounds=(
                 unit_model.wounds
                 if defender_wounds is None
@@ -1446,6 +1456,9 @@ def resolve_combat(
         # model's own (e.g. Implacable Resilience).
         if attack.get("minus_one_damage") or target.minus_one_damage:
             damage = max(1, damage - 1)
+        # (Mantle of the Gnosticarch: its Damage characteristic becomes 1.)
+        if attack.get("damage_one") or target.damage_one:
+            damage = 1
         _suffer(target, attack, fired, damage, mortal)
 
     def _suffer(target: _Target, attack: dict, fired: dict, damage: int, mortal: bool) -> None:

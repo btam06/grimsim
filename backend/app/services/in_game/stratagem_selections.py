@@ -348,6 +348,8 @@ def carry_out(
             for enemy in _enemies(game, unit):
                 if _within(game, unit, enemy, ENGAGEMENT_RANGE):
                     _test(game, enemy, stratagem.name, config["engaged_battle_shock"])
+        if (near := config.get("near_mortals")) is not None:
+            notes += _near_mortals(game, unit, near)
         if config.get("respawn"):
             from app.services.in_game import spawned_units
 
@@ -356,6 +358,68 @@ def carry_out(
             notes.append(f"a new {unit.faction_unit.name} unit is in Strategic Reserves")
     if use is not None and (choice_id is not None or notes):
         use.outcome_link = GameStratagemOutcome(text="; ".join(notes) or None, choice_id=choice_id)
+
+
+def _near_mortals(game: Game, unit: Unit, how: dict) -> list[str]:
+    # A D6 for each enemy unit within `range` of one of the unit's models with
+    # `keywords`, +1 if one of those within range has `bonus_keywords`: on
+    # `on`+, D`wounds` mortal wounds (Litany of the Electromancer).
+    from app.services import dice
+    from app.services.in_game import casualties
+    from app.services.list_building import enhancements as enhancement_rules
+
+    def model_keywords(m) -> set[str]:
+        return enhancement_rules.model_keywords(unit, m)
+
+    wanted = set(how.get("keywords", ()))
+    bonus = set(how.get("bonus_keywords", ()))
+    mine = [
+        (m, deployment.base_at(m, p.x, p.y, p.rotation))
+        for m in deployment.models_on_battlefield(game, unit)
+        if (not wanted or model_keywords(m) & wanted)
+        and (p := deployment.positions(game).get(m.id)) is not None
+    ]
+    notes = []
+    for enemy in _enemies(game, unit):
+        theirs = _bases(game, enemy)
+        near = [m for m, b in mine if any(gap(b, e) <= how["range"] + TOLERANCE for e in theirs)]
+        if not near:
+            continue
+        roll = dice.randint(1, 6)
+        total = roll + (1 if any(model_keywords(m) & bonus for m in near) else 0)
+        if total < how["on"]:
+            notes.append(f"{enemy.label}: rolled {total}, no effect")
+            continue
+        wounds = dice.randint(1, how["wounds"])
+        casualties.mortal_wounds(game, enemy, wounds, destroyed_by=unit)
+        notes.append(f"{enemy.label}: rolled {total}, {wounds} mortal wounds")
+    return notes or ["no enemy unit was in range"]
+
+
+def test_failed(game: Game, unit: Unit, reason: str | None) -> None:
+    # The unit failed a Battle-shock test a stratagem made it take: what that
+    # does to it (e.g. Tribute of Emphatic Veneration: -1 to its Hit rolls).
+    from app.services.in_game import unit_effects
+
+    effect = stratagem_seeds.action_config(reason).get("fail_effect") if reason else None
+    if effect is not None:
+        unit_effects.apply_effect(game, unit, reason, effect)
+
+
+def fights_on_death(game: Game, unit: Unit) -> int | None:
+    # What a destroyed model of the unit needs on a D6 to stay and fight, from
+    # stratagems in effect on it (e.g. Verse of Vengeance: 4+).
+    from app.services.in_game import stratagem_effects
+
+    player = deployment.owner(game, unit)
+    needed = [
+        stratagem_seeds.action_config(use.stratagem.name)["fights_on_death"]
+        for use in stratagem_effects.uses_in_effect(game, player)
+        if use.target_unit_id == unit.id
+        and use.stratagem is not None
+        and stratagem_seeds.action_config(use.stratagem.name).get("fights_on_death")
+    ]
+    return min(needed) if needed else None
 
 
 def _in_effect(game: Game, unit: Unit, key: str) -> bool:

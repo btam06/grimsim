@@ -2,6 +2,9 @@ from app.combat_rules import CommandChoice, PhaseStartAbility, Rule, RuleOption,
 from app.combat_rules.conditions import (
     ALWAYS,
     ATTACKER_LED_BY_CHARACTER,
+    CHARGED,
+    HALF_RANGE_ATTACK,
+    MELEE_WEAPON,
     CRITICAL_HIT,
     DEFENDER_IN_RANGE_OF_OBJECTIVE,
     PRE_WEAPON,
@@ -16,6 +19,10 @@ from app.combat_rules.conditions import (
 )
 from app.combat_rules.effects import (
     ADD_EXTRA_HIT,
+    ADD_ATTACKS_1,
+    DAMAGE_ONE,
+    IMPROVE_AP,
+    PLUS_ONE_STRENGTH,
     ADD_ATTACKS_3,
     ADD_ATTACKS_2,
     ASSAULT,
@@ -35,7 +42,10 @@ from app.combat_rules.effects import (
     REROLL_WOUND_ONES,
 )
 from app.seeds.datasheet_abilities import CORE_RULES
+from app.seeds.factions.adeptus_mechanicus.conditions import GNOSTICARCH
 from app.seeds.factions.adeptus_mechanicus.conditions import (
+    ATTACKER_MODEL_CULT_MECHANICUS,
+    TARGET_MODEL_GNOSTICARCH,
     ATTACKER_NEAR_ADMECH_BATTLELINE,
     ATTACKER_OR_TARGET_ON_ACQUISITION,
     CONQUEROR_IMPERATIVE_ACTIVE,
@@ -56,6 +66,11 @@ from app.seeds.factions.adeptus_mechanicus.conditions import (
     TARGET_WITHIN_ACQUISITION,
     VENGEANCE_ACTIVE,
 )
+
+BENEDICTIONS = "Benedictions of the Omnissiah"
+PANEGYRIC_PROCESSION = "Panegyric Procession"
+CITATION_IN_SAVAGERY = "Citation in Savagery"
+AUTOSERMON = "Data-blessed Autosermon"
 
 # Adeptus Mechanicus datasheet abilities - see app/seeds/datasheet_abilities.py
 # for what each of these holds. Core abilities (e.g. Stealth) are defined there.
@@ -532,6 +547,40 @@ ENTRIES = [
         [],
         [],
     ),
+    # --- Data-Psalm Conclave (detachment rule and enhancements) ---
+    (
+        # Its options are in OPTIONS below.
+        BENEDICTIONS,
+        "At the start of the first battle round, select one of the Benedictions of the "
+        "Omnissiah (Panegyric Procession or Citation in Savagery) to be active for CULT "
+        "MECHANICUS units from your army until the end of the battle.",
+        [],
+        [],
+    ),
+    (
+        "Mechanicus Locum",
+        "The bearer has a Leadership characteristic of 6+ and, once per battle, at the start of "
+        "any phase, you can select one friendly CULT MECHANICUS unit that is Battle-shocked and "
+        "within 12\" of the bearer. That unit is no longer Battle-shocked.",
+        [],
+        [],
+    ),
+    (
+        GNOSTICARCH,
+        "Each time an attack is allocated to the bearer, change the Damage characteristic of "
+        "that attack to 1.",
+        [],
+        [],
+    ),
+    (
+        AUTOSERMON,
+        "Once per battle, at the start of your Command phase, you can select the Benediction of "
+        "the Omnissiah you did not select at the start of the first battle round. Until the "
+        "start of your next Command phase, that Benediction of the Omnissiah is active for the "
+        "bearer's unit in addition to the one that is currently active for your army.",
+        [],
+        [],
+    ),
 ]
 
 # How the calculator handles abilities above, where that needs saying:
@@ -674,6 +723,14 @@ CALCULATOR_NOTES = {
 
 # Code-defined rules for abilities above, by name.
 RULES = {
+    GNOSTICARCH: [
+        Rule(
+            conditions=(TARGET_MODEL_GNOSTICARCH,),
+            effects=(DAMAGE_ONE,),
+            side="defender",
+            description="Attacks allocated to the bearer have Damage 1.",
+        ),
+    ],
     "Stealth Optimisation": [
         Rule(
             conditions=(RANGED_ATTACK, TARGET_BEYOND_12),
@@ -881,6 +938,37 @@ RULES = {
 # Selectable options for abilities above: {ability name: {option name:
 # RuleOption}}.
 OPTIONS = {
+    BENEDICTIONS: {
+        PANEGYRIC_PROCESSION: RuleOption(
+            rules=(
+                Rule(
+                    conditions=(HALF_RANGE_ATTACK, ATTACKER_MODEL_CULT_MECHANICUS),
+                    effects=(IMPROVE_AP,),
+                ),
+            ),
+            description=(
+                "Ranged attacks by CULT MECHANICUS models that target a unit within half range "
+                "have +1 AP. In a game, it's selected at the start of the first battle round."
+            ),
+        ),
+        CITATION_IN_SAVAGERY: RuleOption(
+            rules=(
+                Rule(
+                    conditions=(MELEE_WEAPON, CHARGED, ATTACKER_MODEL_CULT_MECHANICUS),
+                    effects=(PLUS_ONE_STRENGTH,),
+                ),
+                Rule(
+                    conditions=(PRE_WEAPON, MELEE_WEAPON, CHARGED, ATTACKER_MODEL_CULT_MECHANICUS),
+                    effects=(ADD_ATTACKS_1,),
+                ),
+            ),
+            description=(
+                "If the unit charged this turn: +1 Strength and Attacks for CULT MECHANICUS "
+                "models' melee weapons. In a game, it's selected at the start of the first "
+                "battle round."
+            ),
+        ),
+    },
     "Defend the Divine Work": {
         "Defend the Divine Work": RuleOption(
             rules=(Rule(conditions=(ALWAYS,), effects=(INVULNERABLE_4,), side="defender"),),
@@ -1075,6 +1163,32 @@ STRATAGEM_TARGET_CP = {
 # app/services/in_game/rally.py) - Servo-skull Uplink.
 RALLIES = {
     "Servo-skull Uplink": {"keywords": ("SKITARII",), "range": 6.0, "once_per_battle": True},
+    "Mechanicus Locum": {"keywords": ("CULT MECHANICUS",), "range": 12.0, "once_per_battle": True},
+}
+
+# In a game: abilities that set their model's Leadership characteristic
+# (see app/services/in_game/battle_shock.py leadership) - Mechanicus Locum: 6+.
+LEADERSHIP_CHARACTERISTICS = {"Mechanicus Locum": 6}
+
+# In a game: activated abilities (see app/services/in_game/activations.py).
+ACTIVATIONS = {
+    # Benedictions of the Omnissiah (Data-Psalm Conclave): one selected at the
+    # start of the first battle round, for the army's CULT MECHANICUS units
+    # for the rest of the battle.
+    BENEDICTIONS: {
+        "phases": "round_start", "turn": "any", "once": "battle", "required": True,
+        "detachment": True, "target": "option",
+        "options": (PANEGYRIC_PROCESSION, CITATION_IN_SAVAGERY),
+        "effect": "option", "lasts": "battle",
+    },
+    # Data-blessed Autosermon: once per battle, at the start of its Command
+    # phase - the other Benediction, for the bearer's unit until the start of
+    # its next Command phase.
+    AUTOSERMON: {
+        "phases": ("command",), "turn": "own", "when": "start", "once": "battle",
+        "target": "option", "options": (PANEGYRIC_PROCESSION, CITATION_IN_SAVAGERY),
+        "other_than": BENEDICTIONS, "effect": "option", "lasts": "next_command",
+    },
 }
 
 # In a game: abilities that repair a friendly model in their player's Command

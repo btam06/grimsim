@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from app.models import Unit, UnitModel
 from app.engine.state import Game, GameBattleShockTest
 from app.services.in_game import battle_shock, deployment, mission_state
+from app.services.list_building import enhancements as enhancement_rules
 from app.services.in_game.deployment import TOLERANCE, gap
 
 # Rallying: some abilities let their player select a friendly Battle-shocked
@@ -52,7 +53,11 @@ def available(game: Game) -> list[tuple[Unit, str, list[Unit]]]:
             for unit_model in unit.unit_models:
                 if unit_model.id not in placed:
                     continue
-                for ability in unit_model.model.abilities:
+                # (Its own, or one its enhancement gives it - e.g. Mechanicus
+                # Locum.)
+                for ability in list(unit_model.model.abilities) + list(
+                    enhancement_rules.model_granted_datasheet_abilities(unit, unit_model)
+                ):
                     how = config.get(ability.name)
                     if how is None or (how.get("once_per_battle") and _used(game, unit)):
                         continue

@@ -1,3 +1,5 @@
+from app.combat_rules import UnitEffect
+
 # Adeptus Mechanicus stratagems' code-defined parts, by stratagem name (see
 # app/seeds/stratagems.py, which combines every faction's).
 
@@ -37,4 +39,27 @@ ACTIONS = {
         "within": "Acquisition",
         "transport_keywords": ("ADEPTUS MECHANICUS",),
     },
+    # --- Data-Psalm Conclave ---
+    # Just after an enemy unit selects the unit as a target (offered then).
+    "Luminescent Blessing": {"on_targeted": True},
+    # ...and each of its models destroyed that hasn't fought this phase
+    # stays to fight on a 4+.
+    "Verse of Vengeance": {"on_targeted": True, "fights_on_death": 4},
+    # An enemy unit within 18" takes a Battle-shock test; failing it, -1 to
+    # its Hit rolls until the start of its player's next Command phase.
+    "Tribute of Emphatic Veneration": {
+        "enemy": {"range": 18.0},
+        "battle_shock": 0,
+        "fail_effect": UnitEffect(hit=-1, lasts="my next turn"),
+    },
+    # A D6 for each enemy unit within 6" of its CULT MECHANICUS models (+1 if
+    # one of those is an ELECTRO-PRIEST): on a 5+, D3 mortal wounds.
+    "Litany of the Electromancer": {
+        "near_mortals": {
+            "range": 6.0, "keywords": ("CULT MECHANICUS",), "on": 5,
+            "bonus_keywords": ("ELECTRO-PRIEST",), "wounds": 3,
+        },
+    },
+    "Chant of the Remorseless Fist": {},
+    "Incantation of the Iron Soul": {},
 }

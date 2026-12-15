@@ -505,6 +505,7 @@ COMBINED = (
     "AFTER_SHOOTING_TARGET_KEYWORDS",
     "OC_AURAS",
     "LEADERSHIP_AURAS",
+    "LEADERSHIP_CHARACTERISTICS",
     "END_OF_PHASE_EACH_ENEMY",
     "RESERVE_ROUND_BONUS",
     "LEADING_BATTLE_SHOCK_REROLLS",
@@ -588,6 +589,7 @@ def _combine() -> dict:
                 "AFTER_SHOOTING_TARGET_KEYWORDS": {},
                 "OC_AURAS": {},
                 "LEADERSHIP_AURAS": {},
+                "LEADERSHIP_CHARACTERISTICS": {},
                 "END_OF_PHASE_EACH_ENEMY": {},
                 "RESERVE_ROUND_BONUS": {},
                 "AURA_RANGE_GROWTH": {},
@@ -663,6 +665,7 @@ def _combine() -> dict:
                     ("AFTER_SHOOTING_TARGET_KEYWORDS", {}),
                     ("OC_AURAS", {}),
                     ("LEADERSHIP_AURAS", {}),
+                    ("LEADERSHIP_CHARACTERISTICS", {}),
                     ("END_OF_PHASE_EACH_ENEMY", {}),
                     ("RESERVE_ROUND_BONUS", {}),
                     ("AURA_RANGE_GROWTH", {}),
@@ -911,6 +914,10 @@ def _combine() -> dict:
                 k: v for source in sources for k, v in source["OC_AURAS"].items()
             },
             # Auras that improve friendly units' Leadership (see battle_shock.py): {ability: {range, keywords, bonus}}.
+            # The Leadership characteristic an ability sets its model's to (Mechanicus Locum: 6+).
+            "LEADERSHIP_CHARACTERISTICS": {
+                k: v for source in sources for k, v in source["LEADERSHIP_CHARACTERISTICS"].items()
+            },
             "LEADERSHIP_AURAS": {
                 k: v for source in sources for k, v in source["LEADERSHIP_AURAS"].items()
             },

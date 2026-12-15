@@ -83,6 +83,11 @@ def lingers(game: Game, unit: Unit, unit_model, destroyed_by: Unit | None = None
         # Boon of Death.)
         if (extra := death_guard_units.fights_on_death(game, unit, destroyed_by)) is not None:
             own.append(extra)
+        if game.phase == "fight":
+            from app.services.in_game import stratagem_selections
+
+            if (extra := stratagem_selections.fights_on_death(game, unit)) is not None:
+                own.append(extra)
         if not own:
             return False
         needed = min(own)

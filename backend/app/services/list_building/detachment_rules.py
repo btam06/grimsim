@@ -78,6 +78,17 @@ def granted_datasheet_abilities(rules: list[DetachmentRule], unit: Unit) -> list
     ]
 
 
+def option_datasheet_abilities(rules: list[DetachmentRule], unit: Unit) -> list[DatasheetAbility]:
+    # The datasheet abilities whose options a unit can have from these rules:
+    # those the whole unit gains, and those per-model rules give any of its
+    # models (e.g. Benedictions of the Omnissiah: CULT MECHANICUS models -
+    # the options' own rules check the model).
+    found = granted_datasheet_abilities(rules, unit)
+    for unit_model in unit.unit_models:
+        found += model_datasheet_abilities(rules, enhancement_rules.model_keywords(unit, unit_model))
+    return list({a.id: a for a in found}.values())
+
+
 def model_datasheet_abilities(
     rules: list[DetachmentRule], keywords: set[str]
 ) -> list[DatasheetAbility]:

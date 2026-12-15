@@ -14,6 +14,7 @@ from app.engine.state import (
     GameUnitPileIn,
 )
 from app.services import weapon_profiles
+from app.services.list_building import enhancements as enhancement_rules
 from app.services.in_game import deployment, duty_in_death, mission_state, pathing
 from app.services.in_game.deployment import TOLERANCE, Base, Placement, Point, gap
 from app.services.in_game.movement import ENGAGEMENT_RANGE
@@ -412,7 +413,15 @@ def has_fights_first(game: Game, unit: Unit) -> bool:
     models = deployment.models_on_battlefield(game, unit)
     return charged(game, unit) or (
         bool(models)
-        and all(any(a.name == FIGHTS_FIRST for a in m.model.abilities) for m in models)
+        and all(
+            any(a.name == FIGHTS_FIRST for a in m.model.abilities)
+            # (Or its enhancement gives it - e.g. Temporcopia.)
+            or any(
+                a.name == FIGHTS_FIRST
+                for a in enhancement_rules.model_granted_datasheet_abilities(unit, m)
+            )
+            for m in models
+        )
     )
 
 

@@ -62,6 +62,7 @@ from app.combat_rules.effects import (
     MELTA_4,
     MELTA_6,
     MINUS_ONE_DAMAGE,
+    DAMAGE_ONE,
     MINUS_ONE_TO_HIT,
     MINUS_ONE_TO_WOUND,
     NO_SAVE,
@@ -391,6 +392,11 @@ ENTRIES = [
         MINUS_ONE_DAMAGE,
         "-1 Damage",
         "Subtract 1 from this attack's Damage (to a minimum of 1).",
+    ),
+    (
+        DAMAGE_ONE,
+        "Damage Becomes 1",
+        "Change this attack's Damage characteristic to 1 (after any modifiers).",
     ),
     (
         MINUS_ONE_TO_HIT,

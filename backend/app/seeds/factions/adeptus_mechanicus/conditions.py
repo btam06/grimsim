@@ -55,6 +55,14 @@ DEFENDER_ON_ACQUISITION = "defender_on_acquisition"
 TARGET_NEAR_RECON_AUGURY = "target_near_recon_augury"
 TARGET_SPOTTED_BY_RECON_AUGURY = "target_spotted_by_recon_augury"
 
+# Data-Psalm Conclave: the attacking / defending model is CULT MECHANICUS
+# (e.g. Benedictions of the Omnissiah, Luminescent Blessing); the defending
+# model bears the Mantle of the Gnosticarch.
+ATTACKER_MODEL_CULT_MECHANICUS = "attacker_model_cult_mechanicus"
+TARGET_MODEL_CULT_MECHANICUS = "target_model_cult_mechanicus"
+TARGET_MODEL_GNOSTICARCH = "target_model_gnosticarch"
+GNOSTICARCH = "Mantle of the Gnosticarch"
+
 
 def melee_attack_against_battleline(context: dict) -> bool:
     # True at the pre-hit check of a melee attack against a defending unit
@@ -231,6 +239,22 @@ def defender_on_acquisition(context: dict) -> bool:
     # army's Acquisition objective marker (e.g. Genetor).
     return ON_ACQUISITION in context.get("defender_positions", set())
 
+def attacker_model_cult_mechanicus(context: dict) -> bool:
+    # At every step: the attacking model is CULT MECHANICUS.
+    return "CULT MECHANICUS" in context.get("attacker_model_keywords", set())
+
+
+def target_model_cult_mechanicus(context: dict) -> bool:
+    # The defending model is CULT MECHANICUS (checked per model).
+    return "CULT MECHANICUS" in context.get("target_model_keywords", set())
+
+
+def target_model_gnosticarch(context: dict) -> bool:
+    # The defending model bears the Mantle of the Gnosticarch (checked per
+    # model).
+    return GNOSTICARCH in context.get("target_model_abilities", set())
+
+
 # {keyword: check}
 CONDITIONS = {
     MELEE_ATTACK_AGAINST_BATTLELINE: melee_attack_against_battleline,
@@ -257,6 +281,9 @@ CONDITIONS = {
     ATTACKER_OR_TARGET_ON_ACQUISITION: attacker_or_target_on_acquisition,
     DEFENDER_ON_ACQUISITION: defender_on_acquisition,
     TARGET_SPOTTED_BY_RECON_AUGURY: target_spotted_by_recon_augury,
+    ATTACKER_MODEL_CULT_MECHANICUS: attacker_model_cult_mechanicus,
+    TARGET_MODEL_CULT_MECHANICUS: target_model_cult_mechanicus,
+    TARGET_MODEL_GNOSTICARCH: target_model_gnosticarch,
 }
 
 # Seeded Condition rows: (keyword, name, description).
@@ -388,5 +415,20 @@ ENTRIES = [
         PHOSPHOR_TORCH_WEAPON,
         "Phosphor Torch Weapon",
         "The attack is made with a phosphor torch (checked by its name).",
+    ),
+    (
+        ATTACKER_MODEL_CULT_MECHANICUS,
+        "Attacker Model is Cult Mechanicus",
+        "The attacking model is a CULT MECHANICUS model.",
+    ),
+    (
+        TARGET_MODEL_CULT_MECHANICUS,
+        "Target Model is Cult Mechanicus",
+        "The defending model is a CULT MECHANICUS model (checked per model).",
+    ),
+    (
+        TARGET_MODEL_GNOSTICARCH,
+        "Target Model Bears the Mantle of the Gnosticarch",
+        "The defending model bears the Mantle of the Gnosticarch (checked per model).",
     ),
 ]

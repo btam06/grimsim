@@ -96,8 +96,20 @@ def below_half_strength_strict(game: Game, unit: Unit) -> bool:
 
 
 def leadership(unit: Unit) -> int:
-    # The unit's best Leadership (the lowest roll that passes).
-    return min(m.model.leadership for m in unit.unit_models)
+    # The unit's best Leadership (the lowest roll that passes) - a model's
+    # own, or one an ability sets it to (e.g. Mechanicus Locum: 6+).
+    from app.seeds import datasheet_abilities
+    from app.services.list_building import enhancements as enhancement_rules
+
+    config = datasheet_abilities.LEADERSHIP_CHARACTERISTICS
+
+    def model_leadership(m) -> int:
+        names = [a.name for a in m.model.abilities] + [
+            a.name for a in enhancement_rules.model_granted_datasheet_abilities(unit, m)
+        ]
+        return min([m.model.leadership] + [config[n] for n in names if n in config])
+
+    return min(model_leadership(m) for m in unit.unit_models)
 
 
 def needed(game: Game, unit: Unit) -> int:
@@ -531,6 +543,12 @@ def take(
         from app.seeds.factions.death_guard import unit_abilities as death_guard_units
 
         death_guard_units.test_passed(game, unit)
+    if not test.passed:
+        # (What a stratagem that made it test does to it if it fails - e.g.
+        # Tribute of Emphatic Veneration: -1 to its Hit rolls.)
+        from app.services.in_game import stratagem_selections
+
+        stratagem_selections.test_failed(game, unit, test.reason)
     if not test.passed:
         # An action it's started can't complete now.
         # (Imported here: actions imports this module.)

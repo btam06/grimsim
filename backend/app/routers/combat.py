@@ -274,7 +274,7 @@ def _active_options(
         _datasheet_ability_names(unit)
         | {
             ability.name
-            for ability in detachment_rule_service.granted_datasheet_abilities(
+            for ability in detachment_rule_service.option_datasheet_abilities(
                 list(detachment_rules), unit
             )
         },
@@ -499,7 +499,7 @@ async def granted_abilities(unit_id: int, session: AsyncSession = Depends(get_se
         raise HTTPException(status_code=400, detail="invalid unit_id")
     abilities = enhancement_rules.granted_datasheet_abilities(
         unit
-    ) + detachment_rule_service.granted_datasheet_abilities(
+    ) + detachment_rule_service.option_datasheet_abilities(
         await _detachment_rules(session, unit), unit
     )
     return sorted({ability.id for ability in abilities})

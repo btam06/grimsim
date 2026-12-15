@@ -1048,6 +1048,9 @@ def _rule_options(game: Game, unit: Unit, attacking: Unit | None = None) -> list
         + command_phase_service.options_for(game, seat, unit, attacking)
         + auras_service.aura_options(game, unit)
         + psychic_service.active_options(game, unit)
+        # (Options made active by an ability used - e.g. Benedictions of the
+        # Omnissiah, for the battle.)
+        + activations_service.lasting_options(game, unit)
     )
 
 

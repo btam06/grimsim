@@ -83,6 +83,7 @@ HEAVY = "heavy"
 MELTA_3 = "melta_3"
 CRITICAL_HIT_5 = "critical_hit_5"
 MINUS_ONE_DAMAGE = "minus_one_damage"
+DAMAGE_ONE = "damage_one"
 PLUS_TWO_STRENGTH = "plus_two_strength"
 IGNORE_HIT_PENALTIES = "ignore_hit_penalties"
 IGNORE_WOUND_PENALTIES = "ignore_wound_penalties"
@@ -573,6 +574,12 @@ def minus_one_damage(state: dict[str, Any], pending: deque[dict[str, Any]]) -> N
     state["minus_one_damage"] = True
 
 
+def damage_one(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Change this attack's Damage characteristic to 1 - e.g. a defensive rule
+    # on the model it's allocated to (Mantle of the Gnosticarch).
+    state["damage_one"] = True
+
+
 def plus_two_strength(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
     # Add 2 to the weapon's Strength for this attack.
     state["plus_two_strength"] = True
@@ -657,6 +664,7 @@ EFFECTS = {
     MELTA_3: melta_3,
     CRITICAL_HIT_5: critical_hit_5,
     MINUS_ONE_DAMAGE: minus_one_damage,
+    DAMAGE_ONE: damage_one,
     PLUS_TWO_STRENGTH: plus_two_strength,
     IGNORE_HIT_PENALTIES: ignore_hit_penalties,
     IGNORE_WOUND_PENALTIES: ignore_wound_penalties,

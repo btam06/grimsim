@@ -199,6 +199,7 @@ UNTIMED = {
     "AURA_RANGE_GROWTH": "aura range - always on",
     "OC_AURAS": "aura - always on",
     "LEADERSHIP_AURAS": "aura - always on",
+    "LEADERSHIP_CHARACTERISTICS": "characteristics",
     "ENEMY_AURAS": "aura - always on",
 }
 
