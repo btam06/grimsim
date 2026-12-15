@@ -192,6 +192,9 @@ function PrimaryMissions({ editable = false }) {
     opponent_disposition_id: '',
   })
   const [error, setError] = useState(null)
+  // Shown missions: those for your disposition (if picked), and then your
+  // opponent's (if picked too).
+  const [filter, setFilter] = useState({ player: '', opponent: '' })
 
   const refresh = () =>
     listPrimaryMissions()
@@ -206,6 +209,19 @@ function PrimaryMissions({ editable = false }) {
   }, [])
 
   const dispositionName = (id) => dispositions.find((d) => d.id === id)?.name ?? `#${id}`
+
+  const shown = missions
+    .filter((m) => !filter.player || m.player_disposition_id === Number(filter.player))
+    .filter((m) => !filter.opponent || m.opponent_disposition_id === Number(filter.opponent))
+    .sort(
+      (a, b) =>
+        dispositionName(a.player_disposition_id).localeCompare(
+          dispositionName(b.player_disposition_id)
+        ) ||
+        dispositionName(a.opponent_disposition_id).localeCompare(
+          dispositionName(b.opponent_disposition_id)
+        )
+    )
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -281,8 +297,32 @@ function PrimaryMissions({ editable = false }) {
           <button type="submit">Add Primary Mission</button>
         </form>
       )}
+      <div className="mission-filters">
+        <Field label="Your disposition">
+          <Select
+            options={dispositions}
+            value={filter.player}
+            // (Changing yours clears the opponent's pick.)
+            onChange={(player) => setFilter({ player, opponent: '' })}
+            placeholder="Any"
+            isClearable
+          />
+        </Field>
+        {filter.player && (
+          <Field label="Opponent's disposition (optional)">
+            <Select
+              options={dispositions}
+              value={filter.opponent}
+              onChange={(opponent) => setFilter({ ...filter, opponent })}
+              placeholder="Any"
+              isClearable
+            />
+          </Field>
+        )}
+      </div>
+      {shown.length === 0 && <p className="hint">No primary mission for those dispositions.</p>}
       <ul>
-        {missions.map((m) => (
+        {shown.map((m) => (
           <li key={m.id}>
             {m.name} — {dispositionName(m.player_disposition_id)} vs{' '}
             {dispositionName(m.opponent_disposition_id)}

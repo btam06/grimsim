@@ -18,13 +18,18 @@ main() {
   local compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
 
   healthy() {
-    # Up to about three minutes: startup runs migrations and seeding.
+    # Up to about three minutes: startup runs migrations and seeding. Until
+    # the backend's up, nginx answers 502 - expected, so the tries are quiet
+    # and only the last one's error is shown, if it never comes up.
+    echo "waiting for the backend to come up..."
     for _ in $(seq 60); do
-      if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:8080/api/health; then
+      if curl -fs -o /dev/null --max-time 3 http://127.0.0.1:8080/api/health; then
+        echo "healthy"
         return 0
       fi
       sleep 3
     done
+    curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:8080/api/health || true
     return 1
   }
 

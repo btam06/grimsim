@@ -7,7 +7,7 @@ const toOption = (o) => ({
   isDisabled: Boolean(o.disabled),
 })
 
-function Select({ options, value, onChange, placeholder, isDisabled }) {
+function Select({ options, value, onChange, placeholder, isDisabled, isClearable = false }) {
   // (An option with `disabled` is shown but can't be picked. Options can be
   // grouped: { label, options: [...] } shows its options under a heading.)
   const selectOptions = options.map((o) =>
@@ -26,6 +26,7 @@ function Select({ options, value, onChange, placeholder, isDisabled }) {
       onChange={(option) => onChange(option ? option.value : '')}
       placeholder={placeholder}
       isDisabled={isDisabled}
+      isClearable={isClearable}
     />
   )
 }

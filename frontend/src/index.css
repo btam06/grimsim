@@ -1771,6 +1771,17 @@ section .app-dialog form {
 
 /* Secondary missions (MissionsPanel): a box per mission, no list bullets;
    clicking one opens its card in a modal. */
+.mission-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.mission-filters > * {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
 .mission-boxes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
