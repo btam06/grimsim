@@ -10,6 +10,7 @@ from app.migrations import (
     hull_boxes,
     kit_counts,
     reconnaissance_spelling,
+    rewritten_ability_texts,
     skitarii_marshal_spelling,
 )
 
@@ -34,6 +35,7 @@ MIGRATIONS = [
     attached_leaders,
     admech_faction_pack_1_5,
     event_companion_1_4,
+    rewritten_ability_texts,
 ]
 
 
