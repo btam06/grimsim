@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Faction, Model, Unit, UnitModel
+from app.models import Faction, FactionUnit, Model, Unit, UnitModel
 from app.services.list_building import allies
 
 # A list's WARLORD (see ArmyList.warlord): one of its CHARACTER units - and if
@@ -64,7 +64,9 @@ async def ally_warlord_reason(
     # Why that unit can't be the Warlord of a list of this faction, selection
     # (e.g. Chapter) and detachments (by name): not if it's only in the list
     # under one of its detachments' ally allowances (e.g. Deathwatch Allies:
-    # "you cannot select a DEATHWATCH model to be your WARLORD"). None if it can.
+    # "you cannot select a DEATHWATCH model to be your WARLORD"), or under an
+    # ally rule that says so (Tallyband Summoners' PLAGUE LEGIONS). None if it
+    # can.
     if warlord_unit_id is None:
         return None
     faction = await session.get(Faction, faction_id)
@@ -72,7 +74,7 @@ async def ally_warlord_reason(
         await session.execute(
             select(Unit)
             .options(
-                selectinload(Unit.faction_unit),
+                selectinload(Unit.faction_unit).selectinload(FactionUnit.faction),
                 selectinload(Unit.unit_models)
                 .selectinload(UnitModel.model)
                 .selectinload(Model.keywords),
@@ -82,8 +84,14 @@ async def ally_warlord_reason(
     ).scalar_one_or_none()
     if faction is None or unit is None:
         return None
+    rules = allies.active_rules(faction.name, detachments)
+    unit_faction = unit.faction_unit.faction.name
     for unit_model in unit.unit_models:
         ally = allies.subfaction_ally(unit_model.model, faction.name, subfaction, detachments)
         if ally is not None:
             return f"{ally['detachment']}: a {ally['keyword']} model can't be the list's Warlord"
+        rule = allies.model_rule(unit_model.model, unit_faction, rules)
+        if rule is not None and not rule.warlord:
+            keywords = "/".join(rule.model_keywords)
+            return f"{rule.detachment or rule.ally_faction}: a {keywords} model can't be the list's Warlord"
     return None

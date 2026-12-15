@@ -15,6 +15,7 @@ from app.services.in_game import (
     mission_state,
     objectives,
     selected_objectives,
+    stratagem_selections,
 )
 from app.services.list_building import enhancements as enhancement_rules
 
@@ -71,6 +72,9 @@ ACTIONS = (
     REACTIVE_EMBARK,
     DIVINE_INTERVENTION,
     *core_stratagems.ACTIONS,
+    # Selecting an enemy unit, objective or terrain feature, or doing
+    # something to the unit itself (see stratagem_selections.py).
+    *stratagem_selections.ACTIONS,
 )
 
 
@@ -120,6 +124,8 @@ def choices(game: Game, player: GamePlayer, stratagem: Stratagem, unit: Unit) ->
     action = stratagem.game_action
     if action in core_stratagems.ACTIONS:
         return core_stratagems.choices(game, player, stratagem, unit)
+    if action in stratagem_selections.ACTIONS:
+        return stratagem_selections.choices(game, player, stratagem, unit)
     if action == DIVINE_INTERVENTION:
         return _miracle_rules().divine_choices(game, player)
     if action == SECURE_ON_DESTRUCTION:
@@ -171,6 +177,8 @@ def target_reason(
     action = stratagem.game_action
     if action in core_stratagems.ACTIONS:
         return core_stratagems.target_reason(game, player, stratagem, unit)
+    if action in stratagem_selections.ACTIONS:
+        return stratagem_selections.target_reason(game, player, stratagem, unit)
     if action == DIVINE_INTERVENTION:
         return _miracle_rules().divine_reason(game, player, unit)
     if action == SECURE_ON_DESTRUCTION:
@@ -236,6 +244,9 @@ def carry_out(
     action = stratagem.game_action
     if action in core_stratagems.ACTIONS:
         core_stratagems.carry_out(game, player, stratagem, unit, choice_id, use)
+        return
+    if action in stratagem_selections.ACTIONS:
+        stratagem_selections.carry_out(game, player, stratagem, unit, choice_id, use)
         return
     if action in (LONGER_CONSOLIDATION, DETECTION_CHANGE):
         return

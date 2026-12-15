@@ -100,7 +100,15 @@ def has_deep_strike(unit: Unit, game: Game | None = None) -> bool:
         all(any(a.name == DEEP_STRIKE for a in m.model.abilities) for m in unit.unit_models)
         or any(a.get("deep_strike") for a in _arrivals(unit))
         or (game is not None and battle_formations.granted(game, unit, DEEP_STRIKE))
+        # (Or a stratagem this phase - e.g. Hidden Amongst the Dead.)
+        or (game is not None and _stratagem_deep_strike(game, unit))
     )
+
+
+def _stratagem_deep_strike(game: Game, unit: Unit) -> bool:
+    from app.services.in_game import stratagem_selections
+
+    return stratagem_selections.deep_strike(game, unit)
 
 
 def rapid_ingress_discount(unit: Unit) -> int:
@@ -139,7 +147,10 @@ def round_bonus(unit: Unit) -> int:
     from app.seeds import datasheet_abilities
 
     config = datasheet_abilities.RESERVE_ROUND_BONUS
-    return max((config[a.name] for m in unit.unit_models for a in m.model.abilities if a.name in config), default=0)
+    from app.services.list_building import enhancements as enhancement_rules
+
+    # (Its own, or an enhancement's - e.g. Lord of the Walking Pox.)
+    return max((config[n] for n in enhancement_rules.unit_ability_names(unit) if n in config), default=0)
 
 
 def _denied(game: Game, seat: int) -> list[tuple[Base, float]]:
@@ -220,7 +231,11 @@ def _turn_end_config() -> dict:
 
 
 def _turn_end_ability(game: Game, unit: Unit) -> str | None:
-    names = {a.name for m in deployment.models_on_battlefield(game, unit) for a in m.model.abilities}
+    from app.services.list_building import enhancements as enhancement_rules
+
+    if not deployment.models_on_battlefield(game, unit):
+        return None
+    names = enhancement_rules.unit_ability_names(unit)
     return next(iter(sorted(names & set(_turn_end_config()))), None)
 
 
@@ -233,8 +248,14 @@ def turn_end_reason(game: Game, seat: int, unit: Unit) -> str | None:
         return "it's declared in the opponent's turn"
     if deployment.owner(game, unit).seat != seat:
         return "it isn't one of their units"
-    if _turn_end_ability(game, unit) is None:
+    if (ability := _turn_end_ability(game, unit)) is None:
         return "it has no ability to"
+    if _turn_end_config()[ability].get("once") == "battle" and any(
+        r.unit_id == unit.id and r.ability == ability
+        and (r.battle_round, r.turn_seat) != (game.battle_round, game.turn_seat)
+        for r in game.turn_end_reserves
+    ):
+        return f"{ability} can only be used once per battle"
     if any(
         r.unit_id == unit.id and (r.battle_round, r.turn_seat) == (game.battle_round, game.turn_seat)
         for r in game.turn_end_reserves
@@ -411,11 +432,28 @@ def check_arrival(
                 found.append("is within range of an enemy model that stops reinforcements")
             problems[model.id] = found + problems[model.id]
         return deployment.summarise(models, problems)
+    # (Closer to some enemy units, with some rules - e.g. Death Approaches:
+    # 6" from Afflicted ones.)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    closer: dict[int, float] = {}
+    if deep_strike:
+        arriving = list(bases.values())
+        for p, enemy_model, _ in others:
+            if p.seat == seat or enemy_model.unit_id in closer:
+                continue
+            enemy_unit = deployment.find_unit(game, enemy_model.unit_id)
+            reach = death_guard_units.arrival_distance(game, unit, enemy_unit, arriving)
+            closer[enemy_model.unit_id] = ENEMY_DISTANCE if reach is None else reach
+    enemy_reach = [
+        (b, closer.get(m.unit_id, ENEMY_DISTANCE)) for p, m, b in others if p.seat != seat
+    ]
     for model in models:
         base = bases[model.id]
         found = []
-        if any(gap(base, e) < ENEMY_DISTANCE - TOLERANCE for e in enemies):
-            found.append('is within 8" of an enemy model')
+        if any(gap(base, e) < reach - TOLERANCE for e, reach in enemy_reach):
+            reach = min(r for e, r in enemy_reach if gap(base, e) < r - TOLERANCE)
+            found.append(f'is within {reach:g}" of an enemy model')
         if any(gap(base, b) < reach - TOLERANCE for b, reach in denied):
             reach = max(r for b, r in denied if gap(base, b) < r - TOLERANCE)
             found.append(f'is within {reach:g}" of an enemy model that stops reinforcements')

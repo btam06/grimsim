@@ -178,7 +178,18 @@ def allowed_kinds(game: Game, unit: Unit) -> list[str]:
     move = unit_move(game, unit)
     if move is not None and move.advance_roll is not None:
         return ["advance"]
-    return ["fall_back"] if _engaged_with_non_aircraft(game, unit) else ["normal", "advance"]
+    if _engaged_with_non_aircraft(game, unit):
+        # (Unless a failed test means it Remains Stationary - Mireslick.)
+        from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+        return [] if death_guard_units.held_in_place(game, unit) else ["fall_back"]
+    # (Not starting an Advance near an enemy model that stops it - e.g.
+    # Putrefying Stink: within 9".)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    if death_guard_units.advance_blockers(game, unit, list(_start_bases(game, unit).values())):
+        return ["normal"]
+    return ["normal", "advance"]
 
 
 def allowance(
@@ -240,9 +251,13 @@ def _big_unit(unit: Unit) -> bool:
 
 
 def desperate(game: Game, unit: Unit, kind: str) -> bool:
-    # Whether its Fall Back move is a Desperate Escape: it's Battle-shocked.
+    # Whether its Fall Back move is a Desperate Escape: it's Battle-shocked
+    # (or an enemy ability makes it one - e.g. Enfeebling Miasma).
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
     from app.services.in_game import battle_shock
 
+    if kind == "fall_back" and death_guard_units.enfeebled(game, unit):
+        return True
     if kind != "fall_back" or not battle_shock.is_battle_shocked(game, unit):
         return False
     # (Not when it's within Engagement Range only of enemy FORTIFICATIONS -
@@ -259,6 +274,11 @@ def desperate(game: Game, unit: Unit, kind: str) -> bool:
 # and its Normal, Advance and Fall Back moves go through models and terrain.
 TRANSLOCATION_SHROUD = "Translocation Shroud"
 SHROUD_ADVANCE = 6
+# Its Normal, Advance and Fall Back moves go through models (not TITANIC
+# ones) and terrain, within Engagement Range but not ending there - and a
+# Desperate Escape test is passed (Scuttling Walker, Death Guard's).
+SCUTTLING_WALKER = "Scuttling Walker (Death Guard)"
+MOVES_THROUGH = (TRANSLOCATION_SHROUD, SCUTTLING_WALKER)
 # Transdimensional Displacement: an Advance move with no maximum distance,
 # through every model - ending more than 8" from every enemy unit.
 TRANSDIMENSIONAL_DISPLACEMENT = "Transdimensional Displacement"
@@ -269,12 +289,19 @@ def has_ability(unit: Unit, name: str) -> bool:
     return any(a.name == name for m in unit.unit_models for a in m.model.abilities)
 
 
+def _moves_through(unit: Unit, kind: str) -> bool:
+    return kind in ("normal", "advance", "fall_back") and any(
+        has_ability(unit, name) for name in MOVES_THROUGH
+    )
+
+
 def through(game: Game, unit: Unit, kind: str, take_to_skies: bool = False) -> str:
     # What the unit's models can go through on this move (see pathing).
     if take_to_skies and can_fly(unit):
         return "all"
-    if kind in ("normal", "advance", "fall_back") and has_ability(unit, TRANSLOCATION_SHROUD):
-        return "all"
+    if _moves_through(unit, kind):
+        # (Scuttling Walker: not through TITANIC models.)
+        return "non_titanic" if has_ability(unit, SCUTTLING_WALKER) else "all"
     if desperate(game, unit, kind):
         return "enemies"
     if pathing.is_super_heavy_walker(unit):
@@ -464,6 +491,8 @@ def check_move(
         game, models, bases, deployment.placed_bases(game, unit)
     )
     enemies = _enemy_bases(game, unit)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
     # How far each model moves: round dense terrain and enemy models, unless
     # it can go through them (see app/services/in_game/pathing.py).
     change = _move_change(game, unit)
@@ -472,7 +501,7 @@ def check_move(
         max((allowance(m, kind, move, take_to_skies, change) for m in models), default=0),
         through(game, unit, kind, take_to_skies),
         (mobile and pathing.is_super_heavy_walker(unit))
-        or (kind in ("normal", "advance", "fall_back") and has_ability(unit, TRANSLOCATION_SHROUD)),
+        or _moves_through(unit, kind),
     )
     # Transdimensional Displacement: an Advance move anywhere, as long as it
     # ends more than 8" from every enemy model.
@@ -489,6 +518,10 @@ def check_move(
             for enemy in enemies
         ):
             found.append("would end within Engagement Range of an enemy model")
+        if kind == "advance" and (
+            blocker := death_guard_units.advance_blockers(game, unit, [bases[model.id]])
+        ):
+            found.append(f"would end an Advance within {blocker}")
         problems[model.id] = found + problems[model.id]
     result = deployment.summarise(models, problems)
     result.paths = pather.bends(start, bases)
@@ -601,6 +634,13 @@ def move_unit(
     result = check_move(game, unit, kind, placement, take_to_skies, mobile)
     if not result.valid:
         raise _bad_request("can't move it there: " + "; ".join(result.problems))
+    # Selected to Fall Back: enemy rules that happen then (e.g. Soulrot Flux's
+    # mortal wounds, Mireslick's Leadership test - failed, it stays put).
+    if kind == "fall_back":
+        from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+        if not death_guard_units.selected_to_fall_back(game, unit):
+            return
     # A Desperate Escape: a hazard roll for each model first (once a phase).
     if desperate(game, unit, kind):
         _desperate_escape(game, unit)
@@ -762,7 +802,14 @@ def _desperate_escape(game: Game, unit: Unit) -> None:
     ):
         return
     mission_state.mark(game, seat, DESPERATE_ESCAPE, unit.id)
+    # (Scuttling Walker: passed automatically.)
+    if has_ability(unit, SCUTTLING_WALKER):
+        return
     from app.seeds import datasheet_abilities
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    # (Worsened - e.g. Enfeebling Miasma: -1 while Battle-shocked.)
+    penalty = death_guard_units.desperate_penalty(game, unit)
 
     models = deployment.models_on_battlefield(game, unit)
     per = hazard_wounds([{k.name for k in m.model.keywords} for m in models])
@@ -771,8 +818,8 @@ def _desperate_escape(game: Game, unit: Unit) -> None:
     if {a.name for m in models for a in m.model.abilities} & (
         datasheet_abilities.DESPERATE_ESCAPE_REROLLS
     ):
-        rolls = [dice.randint(1, 6) if hazard_failed(r) else r for r in rolls]
-    failed = sum(hazard_failed(r) for r in rolls)
+        rolls = [dice.randint(1, 6) if hazard_failed(r - penalty) else r for r in rolls]
+    failed = sum(hazard_failed(r - penalty) for r in rolls)
     if failed:
         casualties.mortal_wounds(game, unit, failed * per)
 

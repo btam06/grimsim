@@ -133,6 +133,11 @@ def blocks(game: Game, unit: Unit, what: str) -> str | None:
 
     if what == "shoot" and _abilities(unit, game) & datasheet_abilities.ACTION_SHOOTS:
         return None
+    # (Or a stratagem does - e.g. Simultaneous Contamination.)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    if what == "shoot" and death_guard_units.shoots_after_action(game, unit):
+        return None
     return f"it started an action this turn ({action.action})"
 
 

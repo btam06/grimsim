@@ -160,6 +160,19 @@ def mark(game: Game, seat: int, kind: str, unit_id: int) -> None:
     game.marked_units.append(GameMarkedUnit(**_when(game), seat=seat, kind=kind, unit_id=unit_id))
 
 
+def shared_used(game: Game, seat: int, key: str) -> bool:
+    # Whether the player has used one of the abilities that share `key`
+    # this turn (e.g. Lord of the Death Guard: one of them, once a turn).
+    return any(
+        (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)
+        for m in marked(game, f"shared:{key}", seat)
+    )
+
+
+def use_shared(game: Game, seat: int, key: str, unit_id: int = 0) -> None:
+    mark(game, seat, f"shared:{key}", unit_id)
+
+
 def unit_destroyed_by(game: Game, destroyer: Unit | None) -> None:
     # A unit destroyed an enemy unit: for Consecrate, it becomes a
     # consecration unit (if it isn't already).

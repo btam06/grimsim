@@ -234,6 +234,14 @@ ROUND_START_DESCRIPTIONS: dict[tuple[str, str], dict[str, str]] = {
         faction.abilities, "ROUND_START_DESCRIPTIONS", {}
     ).items()
 }
+# Faction abilities chosen at the start of only some battle rounds, whatever
+# their text says (abilities.py ROUND_START_ROUNDS) - e.g. Nurgle's Gift's
+# Plague, chosen before the battle: {(faction, ability): {battle round, ...}}.
+ROUND_START_ROUNDS: dict[tuple[str, str], set[int]] = {
+    (faction.info.FACTION_NAME, ability_name): rounds
+    for faction in FACTIONS
+    for ability_name, rounds in getattr(faction.abilities, "ROUND_START_ROUNDS", {}).items()
+}
 LASTING_CHOICES: set[tuple[str, str]] = {
     (faction.info.FACTION_NAME, ability_name)
     for faction in FACTIONS
@@ -714,6 +722,10 @@ async def seed_enhancements(session: AsyncSession) -> None:
             required = [lookup_keyword(k, name) for k in entry.get("keywords", [])]
             excluded = [lookup_keyword(k, name) for k in entry.get("excluded_keywords", [])]
             entry_grants = grants(entry)
+            # (Filled in on an existing one too, like the grants.)
+            entry_grants["any_keywords"] = [
+                lookup_keyword(k, name) for k in entry.get("any_keywords", [])
+            ]
             enhancement = existing.get((detachment_id, name))
             if enhancement is not None:
                 # Fill in each kind of grant it has none of yet (e.g. a weapon
@@ -997,7 +1009,8 @@ def loadout_of(datasheet: datasheet_data.Datasheet) -> tuple[list, list]:
             composition = [{"model": model.name, "min": 1, "max": 1, "equipped": None}]
     options = [
         {"model": o.model, "with": [list(c) for c in o.with_], "replace": list(o.replace),
-         "requires": list(o.requires), "max": o.max, "per": o.per}
+         "requires": list(o.requires), "max": o.max, "per": o.per,
+         "max_size": o.max_size}
         for o in datasheet.wargear_options
     ]
     return composition, options

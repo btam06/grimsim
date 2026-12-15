@@ -2,6 +2,7 @@ from app.models.army_list import ArmyList, ListDisposition, ListSubfaction, List
 from app.models.associations import (
     datasheet_ability_links,
     detachment_dispositions,
+    enhancement_any_keywords,
     enhancement_excluded_keywords,
     enhancement_keywords,
     enhancement_weapon_ability_links,
@@ -178,6 +179,7 @@ __all__ = [
     "stratagem_excluded_keywords",
     "enhancement_keywords",
     "enhancement_excluded_keywords",
+    "enhancement_any_keywords",
     "unit_model_enhancements",
     "unit_upgrades",
     "enhancement_weapon_ability_links",

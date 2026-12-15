@@ -124,6 +124,10 @@ def _remove(game: Game, unit: Unit, unit_model, destroyed_by: Unit | None) -> No
     from app.services.in_game import emergency
 
     emergency.record_wreck(game, unit, unit_model, position)
+    # (Deadly Demise - a transport with units inside explodes once they're
+    # out: see emergency.py.)
+    if not emergency.carrying(game, unit):
+        emergency.deadly_demise(game, unit, unit_model, position)
     # Rules for a friendly model destroyed nearby (e.g. Vengeance for the
     # Omnissiah).
     from app.seeds.factions.adeptus_mechanicus import vengeance

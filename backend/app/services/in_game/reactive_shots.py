@@ -20,7 +20,13 @@ from app.services.in_game.shooting import TargetReach
 #   to it;
 # - "shot_friend" (Multi-threat Eliminator): in the opponent's Shooting phase,
 #   at an enemy unit that has shot a friendly unit with `keywords` within
-#   `range` of the model with it - that model shoots, on its own.
+#   `range` of the model with it - that model shoots, on its own. With
+#   "friend_shoots", the friendly unit that was shot shoots back instead
+#   (Inflamed Reprisal - Lord of the Death Guard - its Ballistic Skill
+#   worsened by `worsen_bs`).
+#
+# With "shares": a key, the player can only use one of the abilities sharing
+# it each turn (see mission_state.shared_used).
 #
 # The shot's resolved like any other (see app/routers/games.py); the target
 # must be one it could shoot (visible, a weapon in range).
@@ -114,6 +120,14 @@ def available(game: Game) -> list[ReactiveShot]:
         for name, how in sorted(_config().items()):
             if _used(game, player.seat, name):
                 continue
+            from app.services.in_game import mission_state
+
+            if how.get("shares") and mission_state.shared_used(game, player.seat, how["shares"]):
+                continue
+            if how.get("friend_shoots"):
+                if game.phase == "shooting":
+                    found += _friends_shooting(game, player, name, how)
+                continue
             phase = "movement" if how["trigger"] == "arrived" else "shooting"
             if game.phase != phase:
                 continue
@@ -132,6 +146,70 @@ def available(game: Game) -> list[ReactiveShot]:
                 if targets:
                     found.append(ReactiveShot(unit, name, targets))
     return found
+
+
+def _friends_shooting(game: Game, player, name: str, how: dict) -> list[ReactiveShot]:
+    # Friendly units with `keywords` within `range` of a model with the
+    # ability that an enemy unit has shot this phase: each can shoot back at
+    # those that shot it.
+    from app.services.in_game import movement
+
+    found = []
+    holders = [
+        b
+        for u in deployment.deployable_units(player)
+        for b in _bases(game, u, name)
+    ]
+    if not holders:
+        return []
+    for unit in deployment.deployable_units(player):
+        if not deployment.models_on_battlefield(game, unit) or movement.in_engagement_range(game, unit):
+            continue
+        keywords = {k.name for m in unit.unit_models for k in m.model.keywords}
+        if not set(how.get("keywords", ())) <= keywords:
+            continue
+        if not any(gap(h, b) <= how["range"] + TOLERANCE for h in holders for b in _bases(game, unit)):
+            continue
+        from app.services.in_game import mission_state
+
+        if any(
+            m.unit_id == unit.id
+            and (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)
+            for m in mission_state.marked(game, f"{USED}{name}:shooter", player.seat)
+        ):
+            continue
+        shooters = []
+        for shot in game.unit_shots:
+            if (shot.battle_round, shot.turn_seat) != (game.battle_round, game.turn_seat):
+                continue
+            if shot.target_unit_id != unit.id:
+                continue
+            shooter = deployment.find_unit(game, shot.unit_id)
+            if deployment.models_on_battlefield(game, shooter) and shooter.id not in {
+                s.id for s in shooters
+            }:
+                shooters.append(shooter)
+        if shooters:
+            found.append(ReactiveShot(unit, name, shooters))
+    return found
+
+
+def worsened_bs(game: Game, unit: Unit) -> int:
+    # How much worse the unit's Ballistic Skill is for a reactive shot it's
+    # taking this phase (e.g. Inflamed Reprisal: 1).
+    from app.services.in_game import mission_state
+
+    total = 0
+    for name, how in _config().items():
+        if not how.get("worsen_bs"):
+            continue
+        if any(
+            m.unit_id == unit.id
+            and (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)
+            for m in mission_state.marked(game, f"{USED}{name}:shooter", deployment.owner(game, unit).seat)
+        ):
+            total = max(total, how["worsen_bs"])
+    return total
 
 
 def check(game: Game, unit: Unit, ability: str, target: Unit, weapon_ids: set) -> TargetReach:
@@ -158,4 +236,13 @@ def check(game: Game, unit: Unit, ability: str, target: Unit, weapon_ids: set) -
 def record(game: Game, unit: Unit, ability: str) -> None:
     from app.services.in_game import mission_state
 
-    mission_state.mark(game, deployment.owner(game, unit).seat, f"{USED}{ability}", unit.id)
+    seat = deployment.owner(game, unit).seat
+    how = _config().get(ability, {})
+    if how.get("friend_shoots"):
+        # (Once a turn for a shared one; each friendly unit once otherwise -
+        # and which unit shot, for its worse Ballistic Skill.)
+        mission_state.mark(game, seat, f"{USED}{ability}:shooter", unit.id)
+    else:
+        mission_state.mark(game, seat, f"{USED}{ability}", unit.id)
+    if how.get("shares"):
+        mission_state.use_shared(game, seat, how["shares"], unit.id)

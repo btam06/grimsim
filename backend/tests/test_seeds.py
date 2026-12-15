@@ -1124,7 +1124,10 @@ async def test_local_enhancements_are_well_formed(faction, entries):
         assert entry["detachment"] in detachments, entry["name"]
         assert entry["kind"] in ("enhancement", "upgrade"), entry["name"]
         assert isinstance(entry["points"], int) and entry["points"] >= 0, entry["name"]
-        keywords = entry.get("keywords", []) + entry.get("excluded_keywords", [])
+        keywords = (
+            entry.get("keywords", []) + entry.get("excluded_keywords", [])
+            + entry.get("any_keywords", [])
+        )
         assert set(keywords) <= LOCAL_KEYWORDS, entry["name"]
         from app.models.enhancement import KIND_SCOPES
 

@@ -426,6 +426,8 @@ function EnhancementsPanel() {
             {detachmentName(e.detachment_id)}
             {e.description ? ` — ${e.description}` : ''}
             {e.keyword_ids.length > 0 && ` — Requires: ${e.keyword_ids.map(keywordName).join(', ')}`}
+            {e.any_keyword_ids?.length > 0 &&
+              ` — Requires one of: ${e.any_keyword_ids.map(keywordName).join(', ')}`}
             {e.excluded_keyword_ids.length > 0 &&
               ` — Excludes: ${e.excluded_keyword_ids.map(keywordName).join(', ')}`}
             {grantLabels(e).length > 0 && ` — Grants: ${grantLabels(e).join(', ')}`}

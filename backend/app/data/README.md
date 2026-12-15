@@ -227,7 +227,8 @@ OPTIONS". In each one, a `model`'s `replace` items can be swapped for one of
 the `with` choices. With no `replace`, the choice is added instead. At most
 `max` models in the unit can take an option ("1 Skitarii Ranger's...", or
 `per` for "for every 5 models in this unit, ..."). Leave both out when any
-model can take it. A model taking an option must still have its `requires`
+model can take it. `max_size` limits an option to units of at most that
+many models ("If this unit contains only 3 models, ..."). A model taking an option must still have its `requires`
 items afterwards, as in "* That model's galvanic rifle cannot be replaced".
 A model can take each option once, and any number of different options.
 

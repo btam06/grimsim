@@ -330,6 +330,10 @@ class Game(State):
     # Units split in two as battle formations were declared (see
     # app/services/in_game/unit_splits.py).
     unit_splits: list['GameUnitSplit'] = field(default_factory=list)
+    # Units added to an army during the battle (e.g. Numberless Horde - see
+    # app/services/in_game/spawned_units.py).
+    spawned_units: list['GameSpawnedUnit'] = field(default_factory=list)
+    attachments: list['GameAttachment'] = field(default_factory=list)
     # An attack waiting on a player's decision, if one is (see
     # GamePendingAttack).
     pending_attack: 'GamePendingAttack | None' = None
@@ -823,6 +827,9 @@ class GameReactiveMove(State):
     turn_seat: int = None  # type: ignore[assignment]
     roll: int | None = None
     made: bool = False
+    # The ability it's from, when the unit hasn't got it - a nearby model's
+    # (e.g. Diseased Influence, Mortarion's).
+    ability: str | None = None
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1009,6 +1016,23 @@ class GameAbilityUse(State):
 
 
 @dataclass(eq=False, kw_only=True)
+class GameSpawnedUnit(State):
+    # A new unit added to a player's army during the battle (e.g. Numberless
+    # Horde: 10 POXWALKERS, in Strategic Reserves): `count` copies of the
+    # template unit's model `template_model_id`, as unit `unit_id` (its
+    # models' ids follow it) in the game's catalog.
+    id: int = field(default_factory=next_id)
+    game_id: int = None  # type: ignore[assignment]
+    seat: int = None  # type: ignore[assignment]
+    unit_id: int = None  # type: ignore[assignment]
+    template_unit_id: int = None  # type: ignore[assignment]
+    template_model_id: int = None  # type: ignore[assignment]
+    count: int = 0
+    source: str = None  # type: ignore[assignment]
+    battle_round: int = None  # type: ignore[assignment]
+
+
+@dataclass(eq=False, kw_only=True)
 class GameUnitSplit(State):
     # A unit split in two at the start of the Declare Battle Formations step
     # (e.g. by an Immolator): its models `unit_model_ids` (and `points` of its
@@ -1073,6 +1097,13 @@ class GameUnitEffect(State):
     # Ranged attacks that target it score Critical Hits on unmodified 5+
     # (Atavistic Instigation: it stood firm).
     crit_5_against: bool = False
+    # It's Afflicted by the army of the unit it's from (Death Guard).
+    afflicted: bool = False
+    # Added to its Battle-shock and Leadership tests; to its models' OC.
+    battle_shock: int = 0
+    oc: int = 0
+    # Added to its models' Toughness (e.g. -1: rotted).
+    toughness: int = 0
     # Only while the unit it's from (source_unit_id) is on the battlefield.
     while_source: bool = False
     # If it only lasts until the end of a phase (of turn `until_turn`): which.
@@ -1492,3 +1523,18 @@ GameStratagemUse._refs = {"stratagem": ("stratagem_id", "Stratagem")}
 GameTerrainLayout._refs = {"layout": ("layout_id", "TerrainLayout")}
 Game._children = {"players": "game"}
 GamePlayer._children = {"secondaries": "player", "scores": "player", "stratagem_uses": "player"}
+
+
+@dataclass(eq=False, kw_only=True)
+class GameAttachment(State):
+    # A leader unit attached to a bodyguard unit during the battle (e.g.
+    # Mobile Vector): from then on the two play as one - the bodyguard
+    # unit, with the leader's models too (see
+    # app/services/in_game/attachments.py).
+    id: int = field(default_factory=next_id)
+    game_id: int = None  # type: ignore[assignment]
+    seat: int = None  # type: ignore[assignment]
+    leader_unit_id: int = None  # type: ignore[assignment]
+    bodyguard_unit_id: int = None  # type: ignore[assignment]
+    battle_round: int = None  # type: ignore[assignment]
+    source: str | None = None

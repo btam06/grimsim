@@ -81,7 +81,7 @@ async def get_loadout(faction_unit_id: int, session: AsyncSession = Depends(get_
                     LoadoutChoiceOut(name=" and ".join(names), **items(o.model, choice))
                     for choice, names in zip(o.choices, o.choice_names)
                 ],
-                max=o.max, per=o.per,
+                max=o.max, per=o.per, max_size=o.max_size,
             )
             for o in loadout.options
         ],

@@ -404,6 +404,11 @@ def has_fights_first(game: Game, unit: Unit) -> bool:
 
     if core_stratagems.used_on(game, core_stratagems.COUNTEROFFENSIVE, unit) is not None:
         return True
+    # (Or an ability it used this phase - e.g. Blinding Spray.)
+    from app.services.in_game import activations
+
+    if activations.fights_first(game, unit):
+        return True
     models = deployment.models_on_battlefield(game, unit)
     return charged(game, unit) or (
         bool(models)

@@ -18,23 +18,35 @@ from app.services.in_game.deployment import TOLERANCE, Placement, gap
 # those keywords}} - e.g. Tactica Obliqua). Once a phase each: the move
 # waits until its player makes it (rolling for how far first), or the
 # phase ends.
+#
+# With "aura": inches, the model with the ability lets friendly units with
+# `keywords` within that of it react instead (only to a move of `kinds`),
+# and with "shares": a key, the player can only use one of the abilities
+# sharing it each turn (e.g. Diseased Influence - Lord of the Death Guard).
 
 
 def _bad_request(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=detail)
 
 
-def move_of(unit: Unit) -> tuple[str, dict] | None:
-    # The unit's ability that lets it make a reactive move, and how, if any.
+def _config() -> dict:
     from app.seeds import datasheet_abilities
 
-    config = datasheet_abilities.REACTIVE_MOVES
+    return datasheet_abilities.REACTIVE_MOVES
+
+
+def move_of(unit: Unit, record: GameReactiveMove | None = None) -> tuple[str, dict] | None:
+    # The unit's ability that lets it make a reactive move, and how, if any
+    # (or the one its offer's from).
+    config = _config()
+    if record is not None and record.ability is not None:
+        return record.ability, config[record.ability]
     return next(
         (
             (a.name, config[a.name])
             for m in unit.unit_models
             for a in m.model.abilities
-            if a.name in config
+            if a.name in config and "aura" not in config[a.name]
         ),
         None,
     )
@@ -79,6 +91,47 @@ def after_enemy_move(game: Game, mover: Unit) -> None:
                         turn_seat=game.turn_seat,
                     )
                 )
+        _aura_offers(game, player, mover, bases)
+
+
+def _aura_offers(game: Game, player, mover: Unit, bases: list) -> None:
+    # Friendly units near a model whose ability lets them react (e.g.
+    # Diseased Influence: DEATH GUARD units within 6" of Mortarion).
+    move = movement.unit_move(game, mover)
+    kind = move.kind if move is not None else None
+    placed = deployment.positions(game)
+    for name, how in sorted(_config().items()):
+        if "aura" not in how or kind not in how.get("kinds", (kind,)):
+            continue
+        if how.get("shares") and mission_state.shared_used(game, player.seat, how["shares"]):
+            continue
+        holders = [
+            deployment.base_at(m, placed[m.id].x, placed[m.id].y, placed[m.id].rotation)
+            for u in deployment.deployable_units(player)
+            for m in deployment.models_on_battlefield(game, u)
+            if m.id in placed and any(a.name == name for a in m.model.abilities)
+        ]
+        if not holders:
+            continue
+        for unit in deployment.deployable_units(player):
+            if offer(game, unit) is not None or not deployment.is_deployed(unit, placed):
+                continue
+            keywords = {k.name for m in unit.unit_models for k in m.model.keywords}
+            if not set(how.get("keywords", ())) <= keywords:
+                continue
+            own = _bases(game, unit)
+            if not any(gap(h, o) <= how["aura"] + TOLERANCE for h in holders for o in own):
+                continue
+            if any(gap(b, o) <= how["trigger_range"] + TOLERANCE for b in bases for o in own):
+                game.reactive_moves.append(
+                    GameReactiveMove(
+                        unit_id=unit.id,
+                        trigger_unit_id=mover.id,
+                        battle_round=game.battle_round,
+                        turn_seat=game.turn_seat,
+                        ability=name,
+                    )
+                )
 
 
 def _bases(game: Game, unit: Unit):
@@ -99,7 +152,7 @@ def available(game: Game) -> list[tuple[Unit, str, dict, GameReactiveMove]]:
         if record.made or not _this_phase(game, record):
             continue
         unit = deployment.find_unit(game, record.unit_id)
-        how = move_of(unit)
+        how = move_of(unit, record)
         if how is not None and reason(game, unit) is None:
             found.append((unit, how[0], how[1], record))
     return found
@@ -112,6 +165,10 @@ def reason(game: Game, unit: Unit) -> str | None:
         return "no enemy unit has ended a move close enough to it this phase"
     if record.made:
         return "it has already made its reactive move this phase"
+    found = move_of(unit, record)
+    shares = found[1].get("shares") if found is not None else None
+    if shares and mission_state.shared_used(game, deployment.owner(game, unit).seat, shares):
+        return f"a {shares} ability has already been used this turn"
     if not deployment.is_deployed(unit, deployment.positions(game)):
         return "it isn't on the battlefield"
     if movement.in_engagement_range(game, unit):
@@ -131,7 +188,7 @@ def roll(game: Game, unit: Unit) -> GameReactiveMove:
         raise _bad_request(f"it can't make a reactive move: {why}")
     record = offer(game, unit)
     if record.roll is None:
-        _, how = move_of(unit)
+        _, how = move_of(unit, record)
         record.roll = dice.randint(1, 6) if how["reach"] == "D6" else int(how["reach"])
     return record
 
@@ -140,7 +197,7 @@ def check(game: Game, unit: Unit, placement: dict[int, tuple[float, float, float
     # Whether the unit could make its reactive move to `placement` (once it's
     # rolled for it).
     record = roll(game, unit)
-    name, how = move_of(unit)
+    name, how = move_of(unit, record)
     return movement.check_reach_or_further(
         game, unit, placement, _reach(how, record), how.get("further"), name
     )
@@ -152,5 +209,9 @@ def make(game: Game, unit: Unit, placement: dict[int, tuple[float, float, float]
     if not result.valid:
         raise _bad_request("can't move it there: " + "; ".join(result.problems))
     movement.place(game, placement)
-    offer(game, unit).made = True
+    record = offer(game, unit)
+    record.made = True
+    _, how = move_of(unit, record)
+    if how.get("shares"):
+        mission_state.use_shared(game, deployment.owner(game, unit).seat, how["shares"], unit.id)
     mission_state.after_move(game, unit)

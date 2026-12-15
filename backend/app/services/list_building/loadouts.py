@@ -99,9 +99,13 @@ class Option:
     requires: Counter
     max: int | None
     per: int | None
+    max_size: int | None = None
 
     def limit(self, size: int) -> int | None:
-        # How many models in a unit of `size` models can take it.
+        # How many models in a unit of `size` models can take it (none in a
+        # unit bigger than its `max_size`).
+        if self.max_size is not None and size > self.max_size:
+            return 0
         if self.max is None:
             return None
         return self.max * (size // self.per) if self.per else self.max
@@ -178,7 +182,7 @@ async def loadout_for(session: AsyncSession, faction_unit_id: int) -> Loadout | 
             replace=_items(option.get("replace", [])),
             replace_names=option.get("replace", []),
             requires=_items(option.get("requires", [])),
-            max=option.get("max"), per=option.get("per"),
+            max=option.get("max"), per=option.get("per"), max_size=option.get("max_size"),
         ))
     return loadout
 

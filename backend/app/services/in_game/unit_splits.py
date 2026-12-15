@@ -299,9 +299,11 @@ def sync(game: Game, catalog) -> None:
     # The catalog's units made to match the game's splits: those it has that
     # the game doesn't (e.g. the game put back as it was) undone, those the
     # game has that it doesn't (e.g. the catalog read again) made.
+    from app.services.in_game import spawned_units
+
     recorded = {s.new_unit_id: s for s in game.unit_splits}
     for (unit_id,), unit in list(catalog.rows.get("Unit", {}).items()):
-        if unit_id >= SPLIT_ID_OFFSET and unit_id not in recorded:
+        if SPLIT_ID_OFFSET <= unit_id < spawned_units.SPAWN_ID_OFFSET and unit_id not in recorded:
             original_id = unit_id - SPLIT_ID_OFFSET
             _undo(
                 catalog,
@@ -314,3 +316,9 @@ def sync(game: Game, catalog) -> None:
             )
     for record in game.unit_splits:
         _apply(catalog, record)
+    # (And units added during the battle - e.g. Numberless Horde.)
+    spawned_units.sync(game, catalog)
+    # (And leaders attached during the battle - e.g. Mobile Vector.)
+    from app.services.in_game import attachments
+
+    attachments.sync(game, catalog)

@@ -73,9 +73,17 @@ def lingers(game: Game, unit: Unit, unit_model, destroyed_by: Unit | None = None
         needed = LINGERS_ON
         roll = dice.randint(1, 6) + (1 if _assault_doctrine(game, unit) else 0)
     else:
+        from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
         config = datasheet_abilities.FIGHTS_ON_DEATH
         own = [config[a.name] for a in unit_model.model.abilities if a.name in config]
-        if not own or destroyed_by is None:
+        if destroyed_by is None:
+            own = []
+        # (Or a stratagem or a nearby model's ability - e.g. Undying Spite,
+        # Boon of Death.)
+        if (extra := death_guard_units.fights_on_death(game, unit, destroyed_by)) is not None:
+            own.append(extra)
+        if not own:
             return False
         needed = min(own)
         roll = dice.randint(1, 6)

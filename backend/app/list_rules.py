@@ -33,6 +33,10 @@ class AllyRule:
     # Only for a list that has taken this detachment (None: any list) - e.g.
     # Iconoclast Fiefdom's DAMNED units.
     detachment: str | None = None
+    # Whether a model included this way can be the list's WARLORD (e.g.
+    # Tallyband Summoners: "No PLAGUE LEGIONS models from your army can be
+    # your WARLORD").
+    warlord: bool = True
 
 
 def imperial_allies(host_faction: str) -> list[AllyRule]:

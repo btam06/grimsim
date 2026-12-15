@@ -44,6 +44,13 @@ from app.seeds.factions.adepta_sororitas.conditions import (
     WITHIN_6_OF_TARGET,
 )
 from app.seeds.factions.space_marines.conditions import TARGET_ON_VOWED, TARGET_WITHIN_VOWED
+from app.seeds.factions.death_guard.conditions import (
+    ATTACKER_CONTROLLING_OBJECTIVE,
+    ATTACKER_AFFLICTED,
+    ATTACKER_IS_AFFLICTED,
+    TARGET_AFFLICTED,
+    TARGET_IS_AFFLICTED,
+)
 from app.seeds.factions.chaos_knights.conditions import (
     MARKED_PREY_CRITICAL_HIT,
     MARKED_PREY_TARGET,
@@ -109,6 +116,10 @@ POSITIONS = {
     ),
     TARGET_NEAR_RECON_AUGURY: 'Target is within 12" of a friendly RECON AUGURY unit',
     TARGET_ON_VOWED: "Target is within range of the attacking army's vowed objective",
+    TARGET_AFFLICTED: "Target is Afflicted (e.g. within Contagion Range of your DEATH GUARD models)",
+    ATTACKER_AFFLICTED: (
+        "Attacking unit is Afflicted (e.g. within Contagion Range of your DEATH GUARD models)"
+    ),
 }
 
 # The conditions that read each position, by the side whose position it is -
@@ -164,7 +175,10 @@ POSITION_CONDITIONS = {
     WITHIN_9_OF_TARGET: {"attacker": {TARGET_WITHIN_9}, "defender": set()},
     WITHIN_6_OF_TARGET: {"attacker": {RANGED_TARGET_WITHIN_6}, "defender": set()},
     TARGET_KILLED_SORORITAS: {"attacker": {RANGED_VS_SORORITAS_KILLER}, "defender": set()},
-    CONTROLLING_OBJECTIVE: {"attacker": set(), "defender": {DEFENDER_CONTROLLING_OBJECTIVE}},
+    CONTROLLING_OBJECTIVE: {
+        "attacker": {ATTACKER_CONTROLLING_OBJECTIVE},
+        "defender": {DEFENDER_CONTROLLING_OBJECTIVE},
+    },
     VENGEANCE: {"attacker": {VENGEANCE_ACTIVE}, "defender": set()},
     # (Asked about by the transport's ability, not the unit's: see
     # app/routers/combat.py relevant_positions.)
@@ -179,6 +193,8 @@ POSITION_CONDITIONS = {
     },
     TARGET_NEAR_RECON_AUGURY: {"attacker": {TARGET_SPOTTED_BY_RECON_AUGURY}, "defender": set()},
     TARGET_ON_VOWED: {"attacker": {TARGET_WITHIN_VOWED}, "defender": set()},
+    TARGET_AFFLICTED: {"attacker": {TARGET_IS_AFFLICTED}, "defender": set()},
+    ATTACKER_AFFLICTED: {"attacker": set(), "defender": {ATTACKER_IS_AFFLICTED}},
 }
 
 # In a game, positions about being near friendly units, measured on the

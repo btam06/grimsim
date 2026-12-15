@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.models import DetachmentRuleKeywordOption, Keyword, StratagemKeywordOption
 from app.models.associations import (
+    enhancement_any_keywords,
     enhancement_excluded_keywords,
     enhancement_keywords,
     stratagem_excluded_keywords,
@@ -50,6 +51,7 @@ async def delete_keyword(keyword_id: int, session: AsyncSession = Depends(get_se
         stratagem_excluded_keywords,
         enhancement_keywords,
         enhancement_excluded_keywords,
+        enhancement_any_keywords,
     ):
         await session.execute(delete(table).where(table.c.keyword_id == keyword_id))
     for option in (StratagemKeywordOption, DetachmentRuleKeywordOption):

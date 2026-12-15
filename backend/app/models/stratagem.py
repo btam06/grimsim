@@ -190,6 +190,15 @@ STRATAGEM_GAME_ACTIONS = (
     # that one's secured (e.g. Claimed for the Dark Gods - see
     # app/services/in_game/stratagem_actions.py).
     "claim_objective",
+    # Selecting an enemy unit, an objective marker or a terrain feature, or
+    # doing something to the unit itself (e.g. Death's Heads, Signal Pox,
+    # Blighted Land, Gnawing Hunger - see
+    # app/services/in_game/stratagem_selections.py).
+    "select_enemy",
+    "select_objective",
+    "select_terrain",
+    "select_friendly",
+    "unit_rule",
 )
 # Those whose target is one of the player's units.
 UNIT_TARGET_ACTIONS = (
@@ -210,6 +219,11 @@ UNIT_TARGET_ACTIONS = (
     # Adepta Sororitas (see app/seeds/factions/adepta_sororitas/miracle_rules.py).
     "divine_intervention",
     "claim_objective",
+    "select_enemy",
+    "select_objective",
+    "select_terrain",
+    "select_friendly",
+    "unit_rule",
 )
 # Those that also target something else, picked from the unit's choices (an
 # objective, a transport, an enemy unit, a model, a mode - see
@@ -226,6 +240,10 @@ CHOICE_TARGET_ACTIONS = (
     # Adepta Sororitas (see app/seeds/factions/adepta_sororitas/miracle_rules.py).
     "divine_intervention",
     "claim_objective",
+    "select_enemy",
+    "select_objective",
+    "select_terrain",
+    "select_friendly",
 )
 
 

@@ -594,6 +594,7 @@ def resolve_combat(
     defender_miracle=None,
     weapon_bonuses: dict[int, list[WeaponBonus]] | None = None,
     decisions=None,
+    wound_sink=None,
 ) -> CombatResult:
     # `decisions`: the players' choices as the attack's made, in a game (see
     # app/services/in_game/attack_decisions.py's Decisions) - asked once a
@@ -935,7 +936,9 @@ def resolve_combat(
     targets: deque[_Target] = deque(
         _Target(
             toughness=unit_model.model.toughness
-            + (1 if model_states[id(unit_model)].get("plus_one_toughness") else 0),
+            + (1 if model_states[id(unit_model)].get("plus_one_toughness") else 0)
+            + (2 if model_states[id(unit_model)].get("plus_two_toughness") else 0)
+            - (1 if model_states[id(unit_model)].get("minus_one_model_toughness") else 0),
             # (Or a better Save characteristic a rule gives it - e.g. Stanchion
             # of Holy Martyrs' 2+.)
             save=min(unit_model.save, model_states[id(unit_model)].get("save_characteristic", 7)),
@@ -1602,6 +1605,8 @@ def resolve_combat(
                 # (Worsened, e.g. by Data-spike: the characteristic, outside the cap.)
                 if not is_ranged and attack.get("worse_melee_skill"):
                     effective_skill += 1
+                if is_ranged and attack.get("worse_ranged_skill"):
+                    effective_skill += 1
 
                 # The unmodified roll that scores a Critical Hit: a 6, or lower for
                 # some attacks (e.g. Enslaved Artifice's 5+).
@@ -1685,7 +1690,7 @@ def resolve_combat(
                 + (1 if attack.get("plus_one_strength") else 0)
                 + (2 if attack.get("plus_two_strength") else 0)
             )
-            toughness = unit_toughness()
+            toughness = max(1, unit_toughness() - (1 if attack.get("minus_one_toughness") else 0))
             threshold = wound_threshold(strength, toughness)
             # The wound step's checks can compare the two (e.g. "if the
             # Strength of that attack is greater than the Toughness").
@@ -1754,6 +1759,11 @@ def resolve_combat(
                 # (e.g. Rapturous Blows: 1 mortal wound as well.)
                 extra_mortals.append(({"no_save": True, "fixed_damage": 1}, fired))
         result.wounds += len(wounds)
+        # (A rule that takes wounds at the end of the Wound Rolls step, each
+        # ending its attack sequence - e.g. Shambling Wall: a POXWALKERS unit
+        # nearby loses models instead.)
+        if wound_sink is not None and wounds:
+            wounds = wound_sink(wounds)
 
         # Save rolls (05.03): one for each wound, made together; then resolved
         # from the lowest result to the highest, each allocated to the current
@@ -1789,7 +1799,8 @@ def resolve_combat(
             ap = weapon.ap - 1 if attack.get("improve_ap") else weapon.ap
             if attack.get("worsen_ap"):
                 ap = min(0, ap + 1)
-            save_needed = target.save - ap
+            # (Worsened by 1 by a rule - e.g. Rattlejoint Ague.)
+            save_needed = target.save + (1 if attack.get("worsen_save") else 0) - ap
             # (A ranged-only invulnerable save, e.g. an ion shield, doesn't
             # help against melee attacks.)
             invulnerable = _invulnerable_of(target, fired["is_ranged"])

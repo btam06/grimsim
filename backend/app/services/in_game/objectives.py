@@ -44,7 +44,30 @@ def model_oc(game: Game, unit_model: UnitModel, shocked: set[int] | None = None)
 
     profile = damaged_profile(game, unit_model)
     oc = (unit_model.model.oc or 0) - (profile[1] if profile else 0)
-    oc = max(0, oc + _oc_bonus(game, unit_model) + _leading_oc(game, unit_model) + _aura_oc(game, unit_model))
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+    from app.services.in_game import unit_effects
+
+    try:
+        unit = deployment.find_unit(game, unit_model.unit_id)
+    except Exception:
+        unit = None
+
+    oc = max(
+        0,
+        oc
+        + _oc_bonus(game, unit_model)
+        + _leading_oc(game, unit_model)
+        + _aura_oc(game, unit_model)
+        + (unit_effects.oc_change(game, unit) if unit is not None else 0)
+        # (Death Guard abilities - e.g. Deluge of Nurgle, Extraction of Fresh
+        # Disease.)
+        + (death_guard_units.oc_change(game, unit, unit_model) if unit is not None else 0),
+    )
+    if unit is not None:
+        # (Scabrous Soulrot: -1, to at least 1.)
+        from app.seeds.factions.death_guard import contagion
+
+        oc = contagion.worsen_oc(game, unit, oc)
     return _chittering(game, unit_model, oc)
 
 
@@ -154,16 +177,29 @@ def _leading_oc(game: Game, unit_model: UnitModel) -> int:
         return 0
     unit = deployment.find_unit(game, unit_model.unit_id)
     # (Cheaply, first: nothing in the unit has one.)
-    if not any(a.name in config for m in unit.unit_models for a in m.model.abilities):
+    if not enhancement_rules.unit_ability_names(unit) & set(config):
         return 0
     names = {
-        a.name
+        n
         for m in deployment.models_on_battlefield(game, unit)
         if enhancement_rules.is_leading(unit, m)
-        for a in m.model.abilities
-        if a.name in config
+        for n in enhancement_rules.model_ability_names(unit, m)
+        if n in config
     }
-    return sum(config[n] for n in names)
+    # (Some only for models with keywords - e.g. Witherbone Pipes: leading
+    # POXWALKERS.)
+    return sum(
+        _leading_amount(config[n], unit, unit_model) for n in names
+    )
+
+
+def _leading_amount(how, unit: Unit, unit_model: UnitModel) -> int:
+    from app.services.list_building import enhancements as enhancement_rules
+
+    if isinstance(how, int):
+        return how
+    keywords = enhancement_rules.model_keywords(unit, unit_model)
+    return how["bonus"] if set(how.get("keywords", ())) <= keywords else 0
 
 
 def _oc_bonus(game: Game, unit_model: UnitModel) -> int:

@@ -437,3 +437,41 @@ async def test_an_allied_unit_is_priced_at_its_allied_costs(
                      ally_costs=[UnitCost(1, 5, 80)], ally_keyword="IMPERIUM")
     await unit_points.import_pages(session, [_manual(same)])
     assert await price(other.id) == 80
+
+
+async def test_a_unit_under_another_factions_heading_for_it_is_priced_from_there_allied(
+    client: AsyncClient, session: AsyncSession, faction_id: int
+):
+    # Death Guard's page lists the Plague Legions daemons it can include under
+    # "PLAGUE LEGIONS", at its own prices: those are the unit's allied costs.
+    from app.models import UnitAllyPointCost
+
+    _, _, faction_unit_id, _ = await _setup(client, faction_id)
+    own = _manual(UnitEntry("TACTICAL SQUAD", [UnitCost(1, 5, 80)], section="UNITS"))
+    host = _manual(
+        UnitEntry("TACTICAL SQUAD", [UnitCost(1, 5, 70)], section="PLAGUE LEGIONS"),
+        UnitEntry("OTHER", [UnitCost(1, 1, 10)], section="UNITS"),
+        title="HOST", slug="host",
+    )
+    found, _ = unit_points.match_entries([own, host], [("Test Faction", "Tactical Squad")])
+    assert found[("Test Faction", "Tactical Squad")].ally.costs == [UnitCost(1, 5, 70)]
+
+    await unit_points.import_pages(session, [own, host])
+    allied = (
+        await session.execute(
+            select(UnitAllyPointCost).where(UnitAllyPointCost.faction_unit_id == faction_unit_id)
+        )
+    ).scalars().all()
+    assert [(a.points, a.keyword) for a in allied] == [(70, "PLAGUE LEGIONS")]
+    costs = (
+        await session.execute(
+            select(UnitPointCost).where(UnitPointCost.faction_unit_id == faction_unit_id)
+        )
+    ).scalars().all()
+    assert [c.points for c in costs] == [80]
+
+    # (Its own page's other headings aren't another faction's.)
+    plain = _manual(UnitEntry("TACTICAL SQUAD", [UnitCost(1, 5, 70)], section="UNITS"),
+                    title="ELSEWHERE", slug="elsewhere")
+    found, _ = unit_points.match_entries([own, plain], [("Test Faction", "Tactical Squad")])
+    assert found[("Test Faction", "Tactical Squad")].ally is None

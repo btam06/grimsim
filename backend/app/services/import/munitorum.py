@@ -80,6 +80,9 @@ class UnitEntry:
     # `ally_keyword` (IMPERIUM), if the page lists them.
     ally_costs: list[UnitCost] = field(default_factory=list)
     ally_keyword: str | None = None
+    # The heading it's under on its page ("UNITS"; "PLAGUE LEGIONS": another
+    # faction's units this one's armies can include).
+    section: str | None = None
 
 
 @dataclass
@@ -376,6 +379,7 @@ def parse_faction(slug: str, page_html: str) -> FactionPage:
             continue
         if key not in units:
             units[key] = parse_unit(node, unparsed)
+            units[key].section = section
     for (section, key), node in cards.items():
         keyword = ally_keyword(section)
         if keyword and key in units and not units[key].ally_costs:

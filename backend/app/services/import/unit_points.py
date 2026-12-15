@@ -62,6 +62,9 @@ class Match:
     page: FactionPage
     entry: UnitEntry
     how: str  # "exact", "other page" or "near"
+    # Its entry on another faction's page, under a heading of its own (Death
+    # Guard's "PLAGUE LEGIONS"): its costs in that faction's armies.
+    ally: UnitEntry | None = None
 
 
 @dataclass
@@ -102,6 +105,11 @@ def _costs_key(entry: UnitEntry):
     )
 
 
+# Headings a page lists its own units under (any other names the units: e.g.
+# Death Guard's "PLAGUE LEGIONS").
+_PLAIN_SECTIONS = {None, "UNITS"}
+
+
 def match_entries(
     pages: list[FactionPage], ours: list[tuple[str, str]]
 ) -> tuple[dict[tuple[str, str], Match], ImportReport]:
@@ -131,7 +139,16 @@ def match_entries(
                 variant_page, variant_entries[norm(variant[1])], f"from {variant_page.slug}"
             )
         elif key in own_entries:
-            found[(faction, name)] = Match(own, own_entries[key], "exact")
+            # (And its entry under another faction's heading for it, if any.)
+            ally = next(
+                (
+                    entry
+                    for page, entry in everywhere.get(key, [])
+                    if page is not own and entry.section not in _PLAIN_SECTIONS
+                ),
+                None,
+            )
+            found[(faction, name)] = Match(own, own_entries[key], "exact", ally)
         elif everywhere.get(key):
             hits = everywhere[key]
             page, entry = hits[0]
@@ -187,13 +204,16 @@ async def import_pages(
                 )
             )
         # (Its costs in another faction's army, if they differ.)
-        ally = {(c.from_copy, c.models, c.points): c for c in match.entry.ally_costs}
-        if match.entry.ally_keyword and sorted(ally) != sorted(seen):
+        ally_costs, ally_keyword = match.entry.ally_costs, match.entry.ally_keyword
+        if match.ally is not None:
+            ally_costs, ally_keyword = match.ally.costs, match.ally.section
+        ally = {(c.from_copy, c.models, c.points): c for c in ally_costs}
+        if ally_keyword and sorted(ally) != sorted(seen):
             for cost in ally.values():
                 session.add(
                     UnitAllyPointCost(
                         faction_unit_id=unit_id, from_copy=cost.from_copy, models=cost.models,
-                        points=cost.points, keyword=match.entry.ally_keyword,
+                        points=cost.points, keyword=ally_keyword,
                         composition=(
                             [list(p) for p in cost.composition] if cost.composition else None
                         ),
@@ -341,6 +361,7 @@ def _page_from_json(data: dict) -> FactionPage:
                     for c in u.get("ally_costs", [])
                 ],
                 ally_keyword=u.get("ally_keyword"),
+                section=u.get("section"),
             )
             for u in data["units"]
         ],

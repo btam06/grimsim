@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from app.models import Stratagem, Unit
 from app.engine.state import Game, GameBattleShockTest, GameBattleShockWounds, GameStratagemUse
 from app.services import dice
+from app.services.list_building import enhancements as enhancement_rules
 from app.services.in_game import casualties, deployment
 
 # Battle-shock. A unit takes a Battle-shock test when a rule or stratagem
@@ -103,8 +104,19 @@ def needed(game: Game, unit: Unit) -> int:
     # The roll its Battle-shock tests need: its best Leadership, worsened by
     # any rules (Deathly Terror, Despair).
     from app.seeds.factions.chaos_knights import dread
+    from app.seeds.factions.death_guard import contagion
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+    from app.services.in_game import unit_effects
 
-    return leadership(unit) + dread.leadership_worsened(game, unit) - leadership_improved(game, unit)
+    return (
+        leadership(unit)
+        + dread.leadership_worsened(game, unit)
+        + contagion.leadership_worsened(game, unit)
+        - leadership_improved(game, unit)
+        # (What's added to its tests - e.g. Witherbone Pipes: +1.)
+        - unit_effects.battle_shock_change(game, unit)
+        - death_guard_units.battle_shock_bonus(game, unit)
+    )
 
 
 def leadership_improved(game: Game, unit: Unit) -> int:
@@ -228,8 +240,15 @@ def battle_shock_step(game: Game) -> None:
 
 
 # Enemy auras that make a unit below its Starting Strength take a test in its
-# Battle-shock step: {ability: (range, modifier)} - Nightmare Shroud.
-FORCED_TEST_AURAS = {"Nightmare Shroud (Aura)": (6.0, -1)}
+# Battle-shock step: {ability: (range, modifier)} - Nightmare Shroud; Tocsin
+# of Misery (-1 only for a PSYKER unit - FORCED_TEST_PSYKER_ONLY); Entropic
+# Knell (an enhancement's).
+FORCED_TEST_AURAS = {
+    "Nightmare Shroud (Aura)": (6.0, -1),
+    "Tocsin of Misery (Aura)": (9.0, -1),
+    "Entropic Knell": (6.0, -1),
+}
+FORCED_TEST_PSYKER_ONLY = {"Tocsin of Misery (Aura)"}
 
 
 def _forced_by_aura(game: Game, unit: Unit) -> int | None:
@@ -248,9 +267,17 @@ def _forced_by_aura(game: Game, unit: Unit) -> int | None:
                     b
                     for m in deployment.models_on_battlefield(game, other)
                     if any(a.name == name for a in m.model.abilities)
+                    or any(
+                        a.name == name
+                        for a in enhancement_rules.model_granted_datasheet_abilities(other, m)
+                    )
                     for b in [_unit_bases_of_model(game, m)]
                 ]
                 if any(gap(a, b) <= reach + 1e-6 for a in near for b in mine):
+                    if name in FORCED_TEST_PSYKER_ONLY and not any(
+                        k.name == "PSYKER" for m in unit.unit_models for k in m.model.keywords
+                    ):
+                        return 0
                     return modifier
     return None
 
@@ -270,7 +297,8 @@ def _unit_bases(game: Game, unit: Unit) -> list:
 
 
 def _has_ability(unit: Unit, name: str) -> bool:
-    return any(a.name == name for m in unit.unit_models for a in m.model.abilities)
+    # (Its own, or an enhancement's - e.g. Face of Death.)
+    return name in enhancement_rules.unit_ability_names(unit)
 
 
 def _test_if_able(game: Game, unit: Unit, reason: str, modifier: int = 0) -> None:
@@ -446,6 +474,7 @@ def take(
         if miracle_die is not None:
             raise _bad_request("a test that automatically succeeds isn't rolled")
         test.passed = True
+        _passed(game, unit)
         return test
     if insane_bravery is not None:
         player = deployment.owner(game, unit)
@@ -464,6 +493,7 @@ def take(
         )
         test.insane_bravery = True
         test.passed = True
+        _passed(game, unit)
         return test
     from app.seeds.factions.chaos_knights import dread
 
@@ -496,6 +526,11 @@ def take(
         roll = dice.randint(1, DELIRIUM_DICE)
         test.wounds = GameBattleShockWounds(source="Delirium", roll=roll)
         casualties.mortal_wounds(game, unit, roll)
+    if test.passed:
+        # (e.g. Tome of Bounteous Blessings: wounds or models back.)
+        from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+        death_guard_units.test_passed(game, unit)
     if not test.passed:
         # An action it's started can't complete now.
         # (Imported here: actions imports this module.)
@@ -503,6 +538,12 @@ def take(
 
         actions.check_started(game)
     return test
+
+
+def _passed(game: Game, unit: Unit) -> None:
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    death_guard_units.test_passed(game, unit)
 
 
 def aura_modifier(game: Game, unit: Unit) -> int:

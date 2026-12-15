@@ -207,6 +207,7 @@ from app.services.in_game import casualties as casualties_service
 from app.services.in_game import charging as charging_service
 from app.services.in_game import command_phase as command_phase_service
 from app.services.in_game import deployment as deployment_service
+from app.services.in_game import stratagem_effects
 from app.services.in_game import embarked as embarked_service
 from app.services.in_game import fight_abilities as fight_abilities_service
 from app.services.in_game import phase_start as phase_start_service
@@ -226,6 +227,9 @@ from app.seeds.factions.adepta_sororitas.conditions import (
 )
 from app.seeds.factions.adeptus_mechanicus import fire_support, vengeance
 from app.seeds.factions.adeptus_mechanicus.conditions import TARGET_NEAR_RECON_AUGURY, VENGEANCE
+from app.seeds.factions.death_guard import contagion
+from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+from app.seeds.factions.death_guard.conditions import ATTACKER_AFFLICTED, TARGET_AFFLICTED
 from app.services.in_game import rally as rally_service
 from app.services.in_game import reactive_move as reactive_move_service
 from app.services.in_game import surge as surge_service
@@ -584,7 +588,7 @@ async def stratagem_targets(
             # (0 if a rule makes it free - e.g. Tyrannical Court.)
             cp=0
             if game_service.free_rule(game, player, stratagems[0]) is not None
-            else game_service.stratagem_cost(stratagems[0], u)[0],
+            else game_service.stratagem_cost(stratagems[0], u, game)[0],
             choices=[
                 IdNameOut(id=c.id, name=c.name)
                 for c in game_service.stratagem_choices(game, player, stratagems[0], u)
@@ -910,7 +914,7 @@ async def move_unit(
     return await _commit_and_reload(session, game_id)
 
 
-def _defender_positions(game: Game, target: Unit) -> list[str]:
+def _defender_positions(game: Game, target: Unit, attacker: Unit | None = None) -> list[str]:
     # What the battlefield says about the target that the calculator asks
     # about (see app/combat_rules/positions.py): whether it's below its
     # Starting Strength, Below Half-strength, or within range of an
@@ -933,6 +937,12 @@ def _defender_positions(game: Game, target: Unit) -> list[str]:
     # Within range of objectives its player selected (e.g. its Acquisition
     # objective marker).
     found += selected_objectives_service.defender_positions(game, target)
+    # Its attacker Afflicted by its army's Nurgle's Gift (e.g. Skullsquirm
+    # Blight).
+    if attacker is not None and contagion.afflicted_by(
+        game, attacker, deployment_service.owner(game, target).seat
+    ):
+        found.append(ATTACKER_AFFLICTED)
     return found + _near_friendly(game, target)
 
 
@@ -985,6 +995,15 @@ def _attacker_positions(
         game, deployment_service.owner(game, unit).seat, target
     ):
         found.append(TARGET_NEAR_RECON_AUGURY)
+    # Controlling an objective itself (e.g. Arch Contaminator).
+    if any(
+        objectives_service.unit_controls(game, unit, current)
+        for current in objectives_service.control(game)
+    ):
+        found.append(CONTROLLING_OBJECTIVE)
+    # Its target Afflicted by its army's Nurgle's Gift (-1 Toughness).
+    if contagion.afflicted_by(game, target, deployment_service.owner(game, unit).seat):
+        found.append(TARGET_AFFLICTED)
     return found + _near_friendly(game, unit)
 
 
@@ -1023,7 +1042,9 @@ def _rule_options(game: Game, unit: Unit, attacking: Unit | None = None) -> list
     # attacking, if it is (for options against one enemy unit).
     seat = deployment_service.owner(game, unit).seat
     return (
-        battle_round_service.active_options(game, seat)
+        # (Nurgle's Gift's Plagues are measured unit by unit instead - see
+        # contagion.attack_rules.)
+        [o for o in battle_round_service.active_options(game, seat) if o not in contagion.PLAGUES]
         + command_phase_service.options_for(game, seat, unit, attacking)
         + auras_service.aura_options(game, unit)
         + psychic_service.active_options(game, unit)
@@ -1198,6 +1219,9 @@ async def _attack(
     live = game_store.get(game_id)
     decisions = attack_decisions.Decisions(live.game, list(answers or []))
     before = live.snapshot() if attack_decisions.possible(live.game) else None
+    # (So what happens as models are destroyed can ask too - e.g. Putrid
+    # Detonation.)
+    token = attack_decisions.bind(decisions)
     try:
         run = {"shoot": _shoot, "overwatch": _overwatch, "fight": _fight, "reactive": _reactive}[kind]
         return await run(session, live.game, payload, decisions)
@@ -1210,6 +1234,8 @@ async def _attack(
         )
         out = FightResultOut if kind == "fight" else ShootOut
         return out(pending=_pending_out(live.game))
+    finally:
+        attack_decisions.unbind(token)
 
 
 def _pending_out(game: Game) -> AttackDecisionOut | None:
@@ -1385,6 +1411,8 @@ async def _fire(
         game, unit, payload.miracle, acts_of_faith.ATTACK_ROLLS
     )
     decisions.defender = target
+    # (Its player can use a stratagem on it as it's targeted.)
+    decisions.targeted_stratagem(target)
 
     combat = await calculate_combat(
         session,
@@ -1399,7 +1427,7 @@ async def _fire(
             attacker_positions=_attacker_positions(
                 game, unit, target, status.remained_stationary
             ),
-            defender_positions=_defender_positions(game, target),
+            defender_positions=_defender_positions(game, target, unit),
             defender_battle_shocked=battle_shock_service.is_battle_shocked(game, target),
             # (Unless it can't have it - e.g. Purge and Cleanse.)
             # (Or a FORTIFICATION of its army gives it - Ancient Cover.)
@@ -1439,12 +1467,22 @@ async def _fire(
         # FORTIFICATIONS: -1 to hit unless with a Pistol.)
         + auras_service.enemy_rules(game, unit)
         + activations_service.own_rules(game, unit)
-        + shooting_service.fortification_rules(game, unit, target),
-        defender_extra_rules=hagiomnifex.defence_rules(game, target),
+        + shooting_service.fortification_rules(game, unit, target)
+        # (Nurgle's Gift: an Afflicted target's -1 Toughness and Plagues.)
+        + contagion.attack_rules(game, unit, target)
+        # (Death Guard rules the calculator can't judge - e.g. Tendrilous
+        # Emissions, Drawn to Despair, Eye of the Swarm.)
+        + death_guard_units.attack_rules(game, unit, target),
+        defender_extra_rules=hagiomnifex.defence_rules(game, target)
+        + contagion.defence_rules(game, target, unit)
+        + unit_effects_service.defence_rules(game, target),
         weapon_bonuses=unit_abilities.weapon_bonuses(game, unit, attacker_wounds),
         defender_model_rules=_model_rules(game, target),
         attacker_miracle=attacker_miracle,
         decisions=decisions,
+        game_stratagems=stratagem_effects.attack_stratagems(game, unit, target),
+        # (Shambling Wall: a POXWALKERS unit takes its wounds.)
+        wound_sink=death_guard_units.shambling_wall(game, unit, target),
     )
     acts_of_faith.spend(game, attacker_miracle)
     decisions.spend()
@@ -1461,6 +1499,9 @@ async def _fire(
     )
     # [ONE SHOT] weapons it fired are spent.
     shooting_service.record_one_shots(game, unit, reach.firing, set(payload.weapon_ids))
+    # (Where the target's models were, for rules about its last one - e.g.
+    # Explosive Blight.)
+    target_bases = death_guard_units._bases(game, target)
     destroyed = casualties_service.apply_attack(
         game,
         unit,
@@ -1476,6 +1517,21 @@ async def _fire(
     # then Repair Barge reanimating the Necron Warriors it hit.
     necron_abilities.malevolent_arcing(game, unit, target, [w.name for w in combat.weapon_results])
     necron_abilities.repair_barge(game, [(target, combat.total_damage)])
+    # (Sorrowsyphon, All Is Rot.)
+    death_guard_units.after_attack(
+        game, unit, target, combat, {w.name for w in combat.weapon_results}
+    )
+    # Death Guard abilities after shooting (e.g. Metalophagic Infection,
+    # Spore-laced Shock Waves, Explosive Blight, Curse of the Walking Pox).
+    death_guard_units.after_shooting(
+        game,
+        unit,
+        target,
+        {w.name: w.hits for w in combat.weapon_results},
+        combat.models_destroyed,
+        not deployment_service.models_on_battlefield(game, target),
+        target_bases,
+    )
     game.unit_shots.append(
         GameUnitShot(
             unit_id=unit.id,
@@ -2045,6 +2101,7 @@ async def _fight(
                 continue
             attacker_wounds = casualties_service.wounds_remaining(game, unit)
             decisions.defender = defender
+            decisions.targeted_stratagem(defender)
             order = (
                 payload.allocation_order
                 if defender.id == target.id
@@ -2063,7 +2120,7 @@ async def _fight(
                     in_engagement_range=True,
                     charged=charged,
                     attacker_positions=_attacker_positions(game, unit, defender),
-                    defender_positions=_defender_positions(game, defender),
+                    defender_positions=_defender_positions(game, defender, unit),
                     defender_battle_shocked=battle_shock_service.is_battle_shocked(game, defender),
                     # The options each side chose for its army rules this round
                     # (e.g. its Doctrina Imperative) and its abilities in its
@@ -2090,12 +2147,19 @@ async def _fight(
                 + unit_abilities.attack_rules(game, unit, defender)
                 + quarry_service.rules(game, unit, defender)
                 + auras_service.enemy_rules(game, unit)
-                + activations_service.own_rules(game, unit),
-                defender_extra_rules=hagiomnifex.defence_rules(game, defender),
+                + activations_service.own_rules(game, unit)
+                + contagion.attack_rules(game, unit, defender)
+                + death_guard_units.attack_rules(game, unit, defender)
+                # (What's been done to its target - e.g. Virulent Blessing.)
+                + unit_effects_service.attack_rules(game, unit, defender),
+                defender_extra_rules=hagiomnifex.defence_rules(game, defender)
+                + contagion.defence_rules(game, defender, unit)
+                + unit_effects_service.defence_rules(game, defender),
                 attacker_miracle=attacker_miracle,
                 decisions=decisions,
                 # Righteous Rage, Through Suffering, Strength, Divine Deliverance...
                 weapon_bonuses=unit_abilities.weapon_bonuses(game, unit, attacker_wounds),
+                game_stratagems=stratagem_effects.attack_stratagems(game, unit, defender),
             )
             destroyed += casualties_service.apply_attack(
                 game,
@@ -2110,6 +2174,11 @@ async def _fight(
     decisions.spend()
     # (Repair Barge: Necron Warriors it hurt reanimate.)
     necron_abilities.repair_barge(game, [(d, c.total_damage) for d, c in results])
+    # (Death Guard: Lethal Ichor, Parasitic Woe-Reaper, Curse of the Walking
+    # Pox; Grip of the Walking Pox on the units it fought.)
+    death_guard_units.after_fighting(game, unit, results)
+    for defender, combat in results:
+        death_guard_units.after_attacked(game, unit, defender, combat.models_destroyed)
     main = results[0][1]
     # Miracle dice for destroying models (e.g. Faith and Fury).
     acts_of_faith.after_attacks(

@@ -19,6 +19,7 @@ from app.models import (
     Unit,
     UnitModel,
     WeaponAbility,
+    enhancement_any_keywords,
     enhancement_excluded_keywords,
     enhancement_keywords,
     enhancement_weapon_ability_links,
@@ -49,6 +50,9 @@ def _keyword_reason(enhancement: Enhancement, keyword_names: set[str], what: str
     excluded = {k.name for k in enhancement.excluded_keywords} & keyword_names
     if excluded:
         return f"can't go on {what} with {', '.join(sorted(excluded))}"
+    any_of = {k.name for k in enhancement.any_keywords}
+    if any_of and not any_of & keyword_names:
+        return f"needs {what} with {' or '.join(sorted(any_of))}"
     return None
 
 
@@ -437,6 +441,22 @@ def granted_datasheet_abilities(unit: Unit) -> list[DatasheetAbility]:
     ]
 
 
+def unit_ability_names(unit: Unit) -> set[str]:
+    # Its models' datasheet abilities, with those its enhancements and
+    # upgrade give it.
+    return {a.name for m in unit.unit_models for a in m.model.abilities} | {
+        a.name for a in granted_datasheet_abilities(unit)
+    }
+
+
+def model_ability_names(unit: Unit, unit_model: UnitModel) -> set[str]:
+    # One model's datasheet abilities, with those it gains from its unit's
+    # enhancements and upgrade.
+    return {a.name for a in unit_model.model.abilities} | {
+        a.name for a in model_granted_datasheet_abilities(unit, unit_model)
+    }
+
+
 def model_granted_datasheet_abilities(unit: Unit, unit_model: UnitModel) -> list[DatasheetAbility]:
     # The datasheet abilities one model gains from its unit's enhancements and
     # upgrade (a "bearer" grant: only the bearer's).
@@ -469,6 +489,7 @@ async def delete_enhancements(session: AsyncSession, ids: list[int]) -> None:
         unit_upgrades,
         enhancement_keywords,
         enhancement_excluded_keywords,
+        enhancement_any_keywords,
     ):
         await session.execute(delete(table).where(table.c.enhancement_id.in_(ids)))
     await session.execute(delete(Enhancement).where(Enhancement.id.in_(ids)))

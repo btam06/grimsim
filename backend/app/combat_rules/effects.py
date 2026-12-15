@@ -35,6 +35,7 @@ IMPROVE_AP = "improve_ap"
 INVULNERABLE_5 = "invulnerable_5"
 INVULNERABLE_4 = "invulnerable_4"
 WORSE_MELEE_SKILL = "worse_melee_skill"
+WORSE_RANGED_SKILL = "worse_ranged_skill"
 RANGED_INVULNERABLE_4 = "ranged_invulnerable_4"
 CANNOT_ATTACK = "cannot_attack"
 ADD_ATTACKS_6 = "add_attacks_6"
@@ -91,6 +92,10 @@ ADD_ATTACKS_9 = "add_attacks_9"
 ADD_ATTACKS_4 = "add_attacks_4"
 REROLL_ATTACKS = "reroll_attacks"
 REROLL_HAZARD = "reroll_hazard"
+MINUS_ONE_TOUGHNESS = "minus_one_toughness"
+WORSEN_SAVE = "worsen_save"
+PLUS_TWO_TOUGHNESS = "plus_two_toughness"
+MINUS_ONE_MODEL_TOUGHNESS = "minus_one_model_toughness"
 
 
 def auto_pass_wound(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
@@ -211,6 +216,12 @@ def worse_melee_skill(state: dict[str, Any], pending: deque[dict[str, Any]]) -> 
     state["worse_melee_skill"] = True
 
 
+def worse_ranged_skill(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # The attacking model's ranged weapons' Ballistic Skill is worsened by 1
+    # (e.g. Inflamed Reprisal) - the characteristic, not a hit roll modifier.
+    state["worse_ranged_skill"] = True
+
+
 def ranged_invulnerable_4(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
     # A model has a 4+ invulnerable save against ranged attacks (e.g. Emanatus
     # Force Field) - part of its profile for the attack, so its allocation
@@ -249,6 +260,33 @@ def reroll_attacks(state: dict[str, Any], pending: deque[dict[str, Any]]) -> Non
     # is, if it came up below its average (e.g. Symphonic Payload). Checked
     # pre-weapon (see app/services/combat.py).
     state["reroll_attacks"] = True
+
+
+def minus_one_toughness(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Subtract 1 from the Toughness this attack's Wound roll uses (to a
+    # minimum of 1) - e.g. Death Guard's Afflicted enemy units. Set by the
+    # attacking side's rules, so it's on the attack rather than the model.
+    # (Checked at every step: it's on or off, not counted.)
+    state["minus_one_toughness"] = True
+
+
+def minus_one_model_toughness(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Subtract 1 from a defending model's Toughness, like plus_one_toughness
+    # (e.g. Nurgle's Rot: rotted) - set by the defending side's rules, so it
+    # adds up with an attack's minus_one_toughness (e.g. Afflicted).
+    state["minus_one_model_toughness"] = True
+
+
+def plus_two_toughness(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Add 2 to a defending model's Toughness, like plus_one_toughness (e.g.
+    # Grotesque Fortitude). The two add up.
+    state["plus_two_toughness"] = True
+
+
+def worsen_save(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # Worsen the target's Save characteristic by 1 against this attack - its
+    # armour save, not an invulnerable one (e.g. Rattlejoint Ague).
+    state["worsen_save"] = True
 
 
 def reroll_hazard(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
@@ -571,6 +609,7 @@ EFFECTS = {
     INVULNERABLE_5: invulnerable_5,
     INVULNERABLE_4: invulnerable_4,
     WORSE_MELEE_SKILL: worse_melee_skill,
+    WORSE_RANGED_SKILL: worse_ranged_skill,
     RANGED_INVULNERABLE_4: ranged_invulnerable_4,
     CANNOT_ATTACK: cannot_attack,
     ADD_ATTACKS_6: add_attacks_6,
@@ -627,6 +666,10 @@ EFFECTS = {
     ADD_ATTACKS_4: add_attacks_4,
     REROLL_ATTACKS: reroll_attacks,
     REROLL_HAZARD: reroll_hazard,
+    MINUS_ONE_TOUGHNESS: minus_one_toughness,
+    WORSEN_SAVE: worsen_save,
+    PLUS_TWO_TOUGHNESS: plus_two_toughness,
+    MINUS_ONE_MODEL_TOUGHNESS: minus_one_model_toughness,
 }
 
 

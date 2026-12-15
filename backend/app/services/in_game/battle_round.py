@@ -92,6 +92,8 @@ def player_rules(game: Game, player: GamePlayer, battle_round: int) -> list[Roun
         kind: str, name: str, description: str | None, unit: str | None, ability=None
     ) -> None:
         rounds = rounds_for(description)
+        if ability is not None:
+            rounds = faction_seeds.ROUND_START_ROUNDS.get((ability.faction.name, name), rounds)
         if rounds is None or battle_round not in rounds:
             return
         rule = found.get((kind, name))
@@ -313,7 +315,17 @@ def choose(
     )
     if rule is None or not rule.options:
         raise _bad_request("that player has no army rule with options to choose this round")
-    if extra_rule is not None and faction_ability_id not in choices(game, seat):
+    own = next(
+        (
+            r
+            for r in player_rules(game, player, game.battle_round)
+            if r.faction_ability_id == faction_ability_id and r.choice_rule is None and r.options
+        ),
+        None,
+    )
+    # (Only if the army rule has its own choice this round - Manifold
+    # Maladies' comes in rounds Nurgle's Gift has none.)
+    if extra_rule is not None and own is not None and faction_ability_id not in choices(game, seat):
         raise _bad_request(f"{extra_rule}'s choice comes after the army rule's own")
     if option is None and rule.required:
         raise _bad_request(f"{rule.name} must have one of its options chosen")

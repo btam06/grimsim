@@ -44,6 +44,7 @@ def _to_out(enhancement: Enhancement) -> EnhancementOut:
         detachment_id=enhancement.detachment_id,
         keyword_ids=[k.id for k in enhancement.keywords],
         excluded_keyword_ids=[k.id for k in enhancement.excluded_keywords],
+        any_keyword_ids=[k.id for k in enhancement.any_keywords],
         weapon_abilities=[
             EnhancementWeaponAbilitySchema(
                 weapon_ability_id=g.weapon_ability_id, weapon_type=g.weapon_type, scope=g.scope
@@ -256,6 +257,7 @@ async def create_enhancement(payload: EnhancementIn, session: AsyncSession = Dep
         detachment_id=payload.detachment_id,
         keywords=keywords,
         excluded_keywords=excluded,
+        any_keywords=[],
         weapon_ability_grants=[
             EnhancementWeaponAbility(
                 weapon_ability_id=g.weapon_ability_id, weapon_type=g.weapon_type, scope=g.scope

@@ -8,6 +8,7 @@ from app.engine.state import Game
 from app.models import Unit, UnitModel
 from app.services import dice
 from app.services.in_game import deployment
+from app.services.list_building import enhancements as enhancement_rules
 from app.services.in_game.deployment import TOLERANCE, gap
 
 # Activated abilities, in a game: ones their player chooses to use, in a
@@ -29,6 +30,12 @@ from app.services.in_game.deployment import TOLERANCE, gap
 #       "engaged": the target must be within Engagement Range of it,
 #       "effect": what it does (see EFFECTS below), and its settings,
 #       "when": "start" | "end" - only at the start or end of the phase,
+#       "uses": how many times in each "once" (default 1),
+#       "beyond": the target must be more than this from every model of the
+#           army on the battlefield (e.g. Miasmic Bombardment: 12"),
+#       "detachment": it's a detachment rule, not a model's ability - the
+#           army uses it (through its first unit on the battlefield), if it
+#           has the rule,
 #   }}
 #
 # A start-of-phase ability is used in the phase's start step (see
@@ -78,21 +85,24 @@ def _bases(game: Game, unit: Unit) -> list:
     return [_base(game, m) for m in deployment.models_on_battlefield(game, unit) if m.id in placed]
 
 
-def _used(game: Game, unit: Unit, ability: str, once: str, uses: int = 1) -> bool:
-    # Whether it's been used up: once a battle (or `uses` times), round, turn
-    # or phase.
+def _used(
+    game: Game, unit: Unit, ability: str, once: str, uses: int = 1, army: bool = False
+) -> bool:
+    # Whether it's been used up: once (or `uses` times) a battle, round, turn
+    # or phase - by the unit, or (`army`: a detachment rule) by its army.
     from app.services.in_game import mission_state
 
     kind = f"{USED}{ability}@{game.phase}" if once == "phase" else f"{USED}{ability}"
-    marks = [m for m in mission_state.marked(game, kind) if m.unit_id == unit.id]
-    if once == "battle":
-        return len(marks) >= uses
-    for m in marks:
-        if once == "round" and m.battle_round == game.battle_round:
-            return True
-        if once in ("turn", "phase") and (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat):
-            return True
-    return False
+    if army:
+        seat = deployment.owner(game, unit).seat
+        marks = [m for m in mission_state.marked(game, kind) if m.seat == seat]
+    else:
+        marks = [m for m in mission_state.marked(game, kind) if m.unit_id == unit.id]
+    if once == "round":
+        marks = [m for m in marks if m.battle_round == game.battle_round]
+    elif once in ("turn", "phase"):
+        marks = [m for m in marks if (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)]
+    return len(marks) >= uses
 
 
 _PHASES = ("command", "movement", "shooting", "charge", "fight")
@@ -200,6 +210,15 @@ def _targets(game: Game, unit: Unit, model: UnitModel, how: dict) -> list[Unit]:
                 or any(gap(s, b) <= reach + TOLERANCE for s in sources for b in _bases(game, u))
             )
         ]
+    if how.get("beyond") is not None:
+        # (More than that from every model of the army on the battlefield.)
+        player = next(p for p in game.players if p.seat == seat)
+        mine = [b for u in deployment.deployable_units(player) for b in _bases(game, u)]
+        pool = [
+            u
+            for u in pool
+            if all(gap(s, b) > how["beyond"] + TOLERANCE for s in mine for b in _bases(game, u))
+        ]
     found = []
     for u in pool:
         keywords = {k.name for m in u.unit_models for k in m.model.keywords}
@@ -222,6 +241,8 @@ def _models_with(game: Game, unit: Unit, ability: str) -> list[UnitModel]:
         for m in deployment.models_on_battlefield(game, unit)
         if any(a.name == ability for a in m.model.abilities)
         or any(a.name == ability for g in m.wargear for a in g.abilities)
+        # (Or that it gains from an enhancement - e.g. Cornucophagus.)
+        or any(a.name == ability for a in enhancement_rules.model_granted_datasheet_abilities(unit, m))
     ]
 
 
@@ -233,20 +254,34 @@ def available(game: Game, seat: int | None = None, steps: bool = True) -> list[A
     for player in game.players:
         if seat is not None and player.seat != seat:
             continue
+        rules = {r.name for d in player.army_list.detachments for r in d.rules}
+        army_unit = next(
+            (u for u in deployment.deployable_units(player) if deployment.models_on_battlefield(game, u)),
+            None,
+        )
         for unit in deployment.deployable_units(player):
             for name, how in sorted(config.items()):
-                models = _models_with(game, unit, name)
+                army = bool(how.get("detachment"))
+                if army:
+                    # (A detachment rule: its army's, through one unit.)
+                    if name not in rules or unit is not army_unit:
+                        continue
+                    models = deployment.models_on_battlefield(game, unit)[:1]
+                else:
+                    models = _models_with(game, unit, name)
                 if not models:
                     continue
                 model = models[0]
                 activation = Activation(unit=unit, model=model, ability=name, how=how)
                 activation.reason = _window_reason(game, unit, how, steps) or (
                     "it's been used"
-                    if _used(game, unit, name, how.get("once", "battle"), how.get("uses", 1))
+                    if _used(game, unit, name, how.get("once", "battle"), how.get("uses", 1), army)
                     else None
                 )
                 if activation.reason is None and (check := EFFECT_CHECKS.get(how["effect"])):
                     activation.reason = check(game, unit, how)
+                if activation.reason is None:
+                    activation.reason = _killed_check(game, unit, how)
                 if activation.reason is None:
                     activation.targets = _targets(game, unit, model, how)
                     activation.options = list(how.get("options", ()))
@@ -313,11 +348,7 @@ def _unit_effect(game: Game, a: Activation, target, option) -> dict:
     from app.services.in_game import unit_effects
 
     e = a.how["unit_effect"]
-    unit_effects.apply(
-        game, target, a.ability, unit_effects._until(game, e.lasts),
-        move=e.move, advance=e.advance, charge=e.charge, source_unit=a.unit, hit=e.hit,
-        phase=game.phase if e.lasts == "this phase" else None,
-    )
+    unit_effects.apply_effect(game, target, a.ability, e, source_unit=a.unit)
     if a.how.get("halve"):
         from app.services.in_game import mission_state
 
@@ -438,6 +469,73 @@ def _choose(game: Game, a: Activation, target, option) -> dict:
     return {"note": f"{a.unit.label}: {option} until the next battle round"}
 
 
+def _mortals_table(game: Game, a: Activation, target, option) -> dict:
+    # A D6 against the target, read from the table's bands ((low, high, who,
+    # dice)): mortal wounds to the target - or to its own unit ("self") - e.g.
+    # Eater Plague.
+    from app.services.combat import roll_dice
+    from app.services.in_game import casualties
+
+    roll = dice.randint(1, 6)
+    for low, high, who, wounds in a.how["table"]:
+        if low <= roll <= high:
+            hit = a.unit if who == "self" else target
+            count = roll_dice(wounds)
+            casualties.mortal_wounds(game, hit, count, destroyed_by=None if who == "self" else a.unit)
+            return {"note": f"{a.ability}: rolled {roll} - {count} mortal wounds to {hit.label}"}
+    return {"note": f"{a.ability}: rolled {roll}"}
+
+
+def _fights_first(game: Game, a: Activation, target, option) -> dict:
+    # Its unit has Fights First this phase (e.g. Blinding Spray).
+    from app.services.in_game import mission_state
+
+    mission_state.mark(game, deployment.owner(game, a.unit).seat, f"{FIGHTS_FIRST}{game.phase}", a.unit.id)
+    return {"note": f"{a.unit.label} has Fights First this phase"}
+
+
+def fights_first(game: Game, unit: Unit) -> bool:
+    # Whether an ability it used gave it Fights First this phase.
+    return any(
+        m.unit_id == unit.id
+        and (m.battle_round, m.turn_seat) == (game.battle_round, game.turn_seat)
+        for m in _this_turn_marks(game, f"{FIGHTS_FIRST}{game.phase}")
+    )
+
+
+def _killed_check(game: Game, unit: Unit, how: dict) -> str | None:
+    # (Only after its unit destroyed a model with `killed_keyword` this
+    # phase - e.g. Final Ingredient: a CHARACTER.)
+    keyword = how.get("killed_keyword")
+    if keyword is None:
+        return None
+    for r in game.models_destroyed:
+        if r.destroyed_by_unit_id != unit.id or (r.battle_round, r.turn_seat, r.phase) != (
+            game.battle_round, game.turn_seat, game.phase
+        ):
+            continue
+        victim = next(
+            (m for p in game.players for u in p.army_list.units for m in u.unit_models if m.id == r.unit_model_id),
+            None,
+        )
+        if victim is not None and any(k.name == keyword for k in victim.model.keywords):
+            return None
+    return f"its unit hasn't destroyed a {keyword} model this phase"
+
+
+def _plague(game: Game, a: Activation, target, option) -> dict:
+    # A Plague chosen for the rest of the battle (Death Guard - e.g. Final
+    # Ingredient): Afflicted enemy units have it too - or, if "near", those
+    # within Contagion Range of the unit (Cornucophagus, Host of the
+    # Hybridised Pox). Kept as a mark of kind PLAGUE (+ NEAR) + option.
+    from app.services.in_game import mission_state
+
+    seat = deployment.owner(game, a.unit).seat
+    kind = f"{PLAGUE}{NEAR if a.how.get('near') else ''}{option}"
+    mission_state.mark(game, seat, kind, a.unit.id)
+    return {"note": f"{a.ability}: {option}, until the end of the battle"}
+
+
 def _gate(game: Game, a: Activation, target, option) -> dict:
     # Eternity Gate: the target (in Strategic Reserves or on the battlefield -
     # then taken off it, into Reserves) can arrive this phase wholly within
@@ -540,6 +638,9 @@ EFFECTS = {
     "embark": _embark,
     "empowered": _empowered,
     "choose": _choose,
+    "plague": _plague,
+    "mortals_table": _mortals_table,
+    "fights_first": _fights_first,
     "gate": _gate,
     "surrogate": _surrogate,
     "grand_illusion": _grand_illusion,
@@ -563,6 +664,9 @@ EFFECT_TARGET_CHECKS = {
 HALVED = "halved"
 FLY_PULSED = "fly_pulsed"
 CHOSEN = "chosen:"
+PLAGUE = "plague:"
+FIGHTS_FIRST = "fights_first@"
+NEAR = "near:"
 GATE = "eternity_gate:"
 
 

@@ -555,6 +555,7 @@ def detection_range(game: Game, unit: Unit, viewer: Unit | None = None) -> float
     # below 0".)
     from app.seeds.factions.adepta_sororitas import condemnation, hagiomnifex
     from app.seeds.factions.chaos_knights import scenting_fear
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
     from app.services.in_game import stratagem_actions
 
     return max(
@@ -563,7 +564,9 @@ def detection_range(game: Game, unit: Unit, viewer: Unit | None = None) -> float
         + condemnation.detection_bonus(game, unit)
         + hagiomnifex.detection_bonus(game, viewer)
         + scenting_fear.detection_bonus(game, unit)
-        + stratagem_actions.detection_change(game, unit),
+        + stratagem_actions.detection_change(game, unit)
+        # (Plagueveil: -3".)
+        + death_guard_units.detection_change(game, unit),
     )
 
 
@@ -788,6 +791,12 @@ def lone_operative_range(game: Game, unit: Unit) -> float | None:
         for name in names
         if name == LONE_OPERATIVE or (match := _LONE_OPERATIVE_AT.match(name))
     ]
+    # (Abilities that work the same - e.g. Shroud of Disease: only from within
+    # 18".)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    if (limit := death_guard_units.targeting_range(unit)) is not None:
+        ranges.append(limit)
     if ranges:
         return min(ranges)
     conditional = datasheet_ability_seeds.CONDITIONAL_LONE_OPERATIVE
@@ -818,9 +827,33 @@ CLOSE_QUARTERS = {"Pistol", "Close-Quarters"}
 BIG = {"MONSTER", "VEHICLE"}
 
 
-def close_quarters(weapon) -> bool:
-    # A [CLOSE-QUARTERS] (or [PISTOL] - the same, 24.27) weapon.
-    return any(a.name in CLOSE_QUARTERS for a in getattr(weapon, "abilities", []))
+def close_quarters(weapon, game: Game | None = None, unit: Unit | None = None) -> bool:
+    # A [CLOSE-QUARTERS] (or [PISTOL] - the same, 24.27) weapon - or, given
+    # the unit, one a rule gives it to (e.g. Eye of the Swarm: all its
+    # ranged weapons).
+    if any(a.name in CLOSE_QUARTERS for a in getattr(weapon, "abilities", [])):
+        return True
+    if game is not None and unit is not None:
+        from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+        return death_guard_units.close_quarters_unit(game, unit)
+    return False
+
+
+def _range(game: Game, unit: Unit, unit_model: UnitModel, weapon) -> float:
+    # The weapon's Range for the model now - more, with a rule that adds to
+    # it (e.g. Bilemaw Blight).
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    return weapon.range + death_guard_units.range_bonus(game, unit, unit_model, weapon)
+
+
+def _ignores_engagement(game: Game, unit: Unit) -> bool:
+    # Enemy units aren't within its Engagement Range for selecting targets
+    # of its ranged weapons (All Is Rot).
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    return death_guard_units.ignores_engagement(game, unit)
 
 
 def _blast(weapon) -> bool:
@@ -847,16 +880,26 @@ class _Engaged:
         self.game, self.unit, self.target = game, unit, target
 
     @functools.cached_property
+    def ignoring(self) -> bool:
+        return _ignores_engagement(self.game, self.unit)
+
+    @functools.cached_property
     def unit_engaged(self) -> bool:
-        return movement.in_engagement_range(self.game, self.unit)
+        return not self.ignoring and movement.in_engagement_range(self.game, self.unit)
 
     @functools.cached_property
     def target_engaged(self) -> bool:
+        if self.ignoring:
+            # (Engaged with anything but the shooting unit.)
+            return any(
+                u.id != self.unit.id and engaged_with(self.game, self.target, u)
+                for u in enemy_units(self.game, self.target)
+            )
         return movement.in_engagement_range(self.game, self.target)
 
     @functools.cached_property
     def with_each_other(self) -> bool:
-        return engaged_with(self.game, self.unit, self.target)
+        return not self.ignoring and engaged_with(self.game, self.unit, self.target)
 
 
 def _weapon_allowed(engaged: _Engaged, unit_model: UnitModel, weapon) -> bool:
@@ -867,7 +910,7 @@ def _weapon_allowed(engaged: _Engaged, unit_model: UnitModel, weapon) -> bool:
             return False
         if _big(engaged.unit, unit_model):
             return True
-        return close_quarters(weapon) and engaged.with_each_other
+        return close_quarters(weapon, engaged.game, engaged.unit) and engaged.with_each_other
     if engaged.target_engaged:
         # (Engaged only with FORTIFICATIONS from the shooter's army, it can be
         # shot - at -1 to hit, unless with a Pistol: see fortification_rules.)
@@ -902,7 +945,7 @@ def fortification_rules(game: Game, shooter: Unit, target: Unit) -> list:
 
 
 def ancient_cover(game: Game, shooter: Unit, target: Unit) -> bool:
-    # Ancient Cover: the target isn't fully visible to every model in the
+    # Ancient Cover (or Diseased Cover): the target isn't fully visible to every model in the
     # shooting unit because of one of its army's FORTIFICATIONS with the
     # ability - here, a straight line from a shooting model to one of its
     # models crosses that FORTIFICATION's base.
@@ -912,7 +955,7 @@ def ancient_cover(game: Game, shooter: Unit, target: Unit) -> bool:
         b
         for u in deployment.deployable_units(player)
         for m in deployment.models_on_battlefield(game, u)
-        if any(a.name == ANCIENT_COVER for a in m.model.abilities)
+        if any(a.name in ANCIENT_COVER for a in m.model.abilities)
         for b in [_model_base(game, m)]
     ]
     if not blockers:
@@ -924,7 +967,8 @@ def ancient_cover(game: Game, shooter: Unit, target: Unit) -> bool:
     )
 
 
-ANCIENT_COVER = "Ancient Cover"
+# (Diseased Cover - Death Guard's Miasmic Malignifier - is the same.)
+ANCIENT_COVER = {"Ancient Cover", "Diseased Cover"}
 
 
 def _model_base(game: Game, unit_model: UnitModel):
@@ -1047,13 +1091,14 @@ def reach(game: Game, unit: Unit, target: Unit, assault: set | None = None) -> T
             )
             entry.carried_by += 1
             # (Range first: a target model it can't see needs no more checks.)
-            limit = min(weapon.range, target_limit) if target_limit else weapon.range
+            weapon_range = _range(game, unit, unit_model, weapon)
+            limit = min(weapon_range, target_limit) if target_limit else weapon_range
             if entry.unusable or nearest is None or nearest > limit + TOLERANCE:
                 continue
             if one_shot_used(game, unit_model, weapon):
                 continue
             if _weapon_allowed(engaged, unit_model, weapon):
-                half = nearest <= weapon.range / 2 + TOLERANCE
+                half = nearest <= weapon_range / 2 + TOLERANCE
                 entry.in_range += 1
                 entry.half_range = entry.half_range or half
                 firing.setdefault(unit_model.id, {})[weapon.id] = half
@@ -1097,13 +1142,14 @@ def reach(game: Game, unit: Unit, target: Unit, assault: set | None = None) -> T
                 continue
             for weapon in ranged_weapons(unit_model):
                 entry = reaches[weapon.id]
-                limit = min(weapon.range, target_limit) if target_limit else weapon.range
+                weapon_range = _range(game, unit, unit_model, weapon)
+                limit = min(weapon_range, target_limit) if target_limit else weapon_range
                 if entry.unusable or not _indirect(weapon) or nearest > limit + TOLERANCE:
                     continue
                 if one_shot_used(game, unit_model, weapon):
                     continue
                 if _weapon_allowed(engaged, unit_model, weapon):
-                    half = nearest <= weapon.range / 2 + TOLERANCE
+                    half = nearest <= weapon_range / 2 + TOLERANCE
                     entry.in_range += 1
                     entry.half_range = entry.half_range or half
                     firing.setdefault(unit_model.id, {})[weapon.id] = half
@@ -1250,7 +1296,7 @@ def sight_bubble(
     for unit_model in deployment.unit_models(unit):
         base = bases.get(unit_model.id)
         ranges = [
-            w.range
+            _range(game, unit, unit_model, w)
             for w in ranged_weapons(unit_model)
             if not advanced or w.id in assault
         ]
@@ -1312,14 +1358,14 @@ def cant_shoot_reason(game: Game, unit: Unit, assault: set | None = None) -> str
         game, unit, "fell_back", "shoot"
     ):
         return "it Fell Back this turn"
-    if movement.in_engagement_range(game, unit):
+    if movement.in_engagement_range(game, unit) and not _ignores_engagement(game, unit):
         # Close-quarters shooting: not after Advancing, and only with
         # close-quarters weapons or as a MONSTER/VEHICLE unit.
         if move_status(game, unit).advanced:
             return "it's engaged, and it Advanced this turn"
         models = deployment.models_on_battlefield(game, unit)
         if not _big(unit) and not any(
-            close_quarters(w) for m in models for w in ranged_weapons(m)
+            close_quarters(w, game, unit) for m in models for w in ranged_weapons(m)
         ):
             return "it's engaged, and has no [CLOSE-QUARTERS] weapons"
     if not any(
@@ -1354,7 +1400,7 @@ def check_shot(
         if _big(unit, unit_model):
             continue
         chosen = [w for w in ranged_weapons(unit_model) if w.id in weapon_ids]
-        if {close_quarters(w) for w in chosen} == {True, False}:
+        if {close_quarters(w, game, unit) for w in chosen} == {True, False}:
             raise _bad_request(
                 "a model fires either its [CLOSE-QUARTERS] weapons or its other ranged "
                 "weapons, not both"

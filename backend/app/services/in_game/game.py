@@ -340,6 +340,13 @@ async def _begin_command_phase(session: AsyncSession, game: Game) -> None:
     drawn = await _draw_tactical(session, game, player_at(game, game.turn_seat))
     mission_state_service.cards_drawn(game, game.turn_seat, drawn)
     command_phase_service.heal(game)
+    # Death Guard detachment rules then (Numberless Horde, Deadly Vectors).
+    from app.seeds.factions.death_guard import detachment_actions as death_guard_actions
+
+    death_guard_actions.command_phase_start(game)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    death_guard_units.command_phase_start(game)
     battle_shock_service.battle_shock_step(game)
     # Its start step (see app/services/in_game/phase_start.py).
     from app.services.in_game import phase_start
@@ -542,6 +549,10 @@ async def advance(session: AsyncSession, game: Game) -> None:
     from app.services.in_game import auras as auras_service
 
     auras_service.grow_at_end_of_fight(game)
+    # Death Guard: Grotesque Regeneration, Unholy Resilience.
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    death_guard_units.phase_end(game)
     if heal_service.placing(game):
         return
     # Destroyed models left on the battlefield till then (Duty in Death) go;
@@ -550,6 +561,11 @@ async def advance(session: AsyncSession, game: Game) -> None:
     duty_in_death_service.remove(game)
     objectives_service.refresh_secured(game)
     objectives_service.secure_at_end_of(game, game.phase)
+    if game.phase == "command":
+        # (Death Guard's Worldblight.)
+        from app.seeds.factions.death_guard import contagion
+
+        contagion.worldblight(game)
     objectives_service.determine(game)
     index = PHASES.index(game.phase)
     if index + 1 < len(PHASES):
@@ -689,24 +705,53 @@ async def overwatch_open(session: AsyncSession, game: Game) -> bool:
 
 def _ability_names(unit: Unit) -> set[str]:
     # Its models' abilities, and their wargear's.
-    return {a.name for m in unit.unit_models for a in m.model.abilities} | {
+    from app.services.list_building import enhancements as enhancement_rules
+
+    return enhancement_rules.unit_ability_names(unit) | {
         a.name for m in unit.unit_models for g in m.wargear for a in g.abilities
     }
 
 
-def stratagem_cost(stratagem: Stratagem, unit: Unit | None) -> tuple[int, bool]:
+def stratagem_cost(
+    stratagem: Stratagem, unit: Unit | None, game: Game | None = None
+) -> tuple[int, bool]:
     # What the stratagem costs used on the unit, and whether it can be even
     # if it's already been used this phase - an ability can change that for
     # its unit (datasheet_abilities STRATAGEM_COSTS - e.g. Shock Charge:
     # Crushing Impact for 0CP).
+    found = _cost_ability(stratagem, unit, game)
+    if found is not None:
+        return found[1][:2]
+    return stratagem.cp, False
+
+
+def _cost_ability(
+    stratagem: Stratagem, unit: Unit | None, game: Game | None
+) -> tuple[str, tuple] | None:
+    # The unit's ability that changes the stratagem's cost, and its entry:
+    # (name, (cp, repeatable[, once])) - one limited to "round" or "battle"
+    # (e.g. Shriekworm Familiar: once per battle round) not if it's been used
+    # that often in the game.
     from app.seeds import datasheet_abilities
 
-    if unit is not None:
-        config = datasheet_abilities.STRATAGEM_COSTS
-        for name in sorted(_ability_names(unit) & set(config)):
-            if stratagem.name in config[name]:
-                return config[name][stratagem.name]
-    return stratagem.cp, False
+    if unit is None:
+        return None
+    config = datasheet_abilities.STRATAGEM_COSTS
+    for name in sorted(_ability_names(unit) & set(config)):
+        entry = config[name].get(stratagem.name)
+        if entry is None:
+            continue
+        once = entry[2] if len(entry) > 2 else None
+        if once is not None and game is not None:
+            seat = deployment_service.owner(game, unit).seat
+            if any(
+                u.seat == seat and u.ability == name and u.unit_id == unit.id
+                and (once == "battle" or u.battle_round == game.battle_round)
+                for u in game.ability_uses
+            ):
+                continue
+        return name, entry
+    return None
 
 
 def stratagem_unavailable_reason(
@@ -722,7 +767,7 @@ def stratagem_unavailable_reason(
     if target is None and stratagem.game_action not in UNIT_TARGET_ACTIONS:
         reason = _unavailable(game, player, stratagem, cp_discount, None)
         if reason is not None and any(
-            stratagem_cost(stratagem, u) != (stratagem.cp, False)
+            stratagem_cost(stratagem, u, game) != (stratagem.cp, False)
             and _unavailable(game, player, stratagem, cp_discount, u) is None
             for u in deployment_service.deployable_units(player)
         ):
@@ -757,27 +802,38 @@ def free_rule(game: Game, player: GamePlayer, stratagem: Stratagem) -> str | Non
     return None
 
 
-def ability_discount(game: Game, player: GamePlayer, unit: Unit | None) -> tuple[int, str | None]:
+def ability_discount(
+    game: Game, player: GamePlayer, unit: Unit | None, stratagem: Stratagem | None = None
+) -> tuple[int, str | None]:
     # What an ability takes off a Stratagem targeting the player's unit (e.g.
     # My Will Be Done: 1CP, the first time each battle round for the army),
-    # and which: (CP, ability name) - (0, None) if none.
+    # and which: (CP, ability name) - (0, None) if none. An entry
+    # {"cp": n, "core": True} takes it off core Stratagems only (e.g.
+    # Tactical Leader).
     from app.seeds import datasheet_abilities
 
     if unit is None or deployment_service.owner(game, unit).seat != player.seat:
         return 0, None
     config = datasheet_abilities.STRATAGEM_DISCOUNTS
+    from app.services.list_building import enhancements as enhancement_rules
+
     names = {
-        a.name
+        n
         for m in deployment_service.models_on_battlefield(game, unit)
-        for a in m.model.abilities
+        for n in enhancement_rules.model_ability_names(unit, m)
     }
     for name in sorted(names & set(config)):
         used = any(
             u.seat == player.seat and u.ability == name and u.battle_round == game.battle_round
             for u in game.ability_uses
         )
+        entry = config[name]
+        if isinstance(entry, dict):
+            if entry.get("core") and not (stratagem is not None and stratagem.is_core):
+                continue
+            entry = entry["cp"]
         if not used:
-            return config[name], name
+            return entry, name
     return 0, None
 
 
@@ -792,8 +848,8 @@ def _unavailable(
     # (`in_attack`: used on a roll as an attack's made - see
     # attack_stratagem_reason - so its game action's targets now don't
     # matter.)
-    cp_discount += ability_discount(game, player, target)[0]
-    cp, repeatable = stratagem_cost(stratagem, target)
+    cp_discount += ability_discount(game, player, target, stratagem)[0]
+    cp, repeatable = stratagem_cost(stratagem, target, game)
     if free_rule(game, player, stratagem) is not None:
         cp_discount = cp
     if game.status != "in_progress":
@@ -808,6 +864,10 @@ def _unavailable(
             t.phase == game.phase and t.turn in (whose, "either") for t in stratagem.timings
         ):
             return f"it can't be used in the {game.phase} phase of this turn"
+    if _once_per_battle(stratagem) and any(
+        use.stratagem_id == stratagem.id for use in player.stratagem_uses
+    ):
+        return "it can only be used once per battle"
     if not repeatable and any(
         use.stratagem_id == stratagem.id
         and use.battle_round == game.battle_round
@@ -832,6 +892,12 @@ def _unavailable(
     ):
         return "they have no unit it can be used on now"
     return None
+
+
+def _once_per_battle(stratagem: Stratagem) -> bool:
+    # A stratagem whose text limits it to once per battle (e.g. Persistent
+    # Pests: "You can only use this Stratagem once per battle.").
+    return "stratagem once per battle" in (stratagem.description or "").lower()
 
 
 def attack_stratagem_reason(
@@ -1010,9 +1076,19 @@ def spend_stratagem(
 ) -> GameStratagemUse:
     # The player pays for the stratagem (used on `unit`, if it targets one)
     # and it's recorded as used this phase - its use.
-    base = max(0, stratagem_cost(stratagem, unit)[0] - cp_discount)
+    base = max(0, stratagem_cost(stratagem, unit, game)[0] - cp_discount)
+    # (An ability that changes its cost only so often - e.g. Shriekworm
+    # Familiar, once per battle round - is used.)
+    found = _cost_ability(stratagem, unit, game)
+    if found is not None and len(found[1]) > 2:
+        game.ability_uses.append(
+            GameAbilityUse(
+                seat=player.seat, unit_id=unit.id, ability=found[0],
+                battle_round=game.battle_round, turn_seat=game.turn_seat, phase=game.phase,
+            )
+        )
     # (An ability that takes CP off it - e.g. My Will Be Done - used if it does.)
-    extra, ability = ability_discount(game, player, unit)
+    extra, ability = ability_discount(game, player, unit, stratagem)
     # (Or a rule that makes it free - e.g. Tyrannical Court - used instead.)
     free = free_rule(game, player, stratagem) if base > 0 else None
     if free is not None:

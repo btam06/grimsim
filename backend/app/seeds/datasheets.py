@@ -92,6 +92,9 @@ class OptionSpec:
     requires: tuple[str, ...] = ()
     max: int | None = None
     per: int | None = None
+    # Only a unit of at most this many models can take it ("If this unit
+    # contains only 3 models, ..."); None: any size.
+    max_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -172,6 +175,7 @@ def _option(data: dict) -> OptionSpec:
         requires=_names(data.get("requires", ())),
         max=data.get("max"),
         per=data.get("per"),
+        max_size=data.get("max_size"),
     )
 
 

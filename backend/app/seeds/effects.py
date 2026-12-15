@@ -12,6 +12,10 @@ from app.combat_rules.effects import (
     ADD_ATTACKS_4,
     REROLL_ATTACKS,
     REROLL_HAZARD,
+    MINUS_ONE_MODEL_TOUGHNESS,
+    MINUS_ONE_TOUGHNESS,
+    WORSEN_SAVE,
+    PLUS_TWO_TOUGHNESS,
     ADD_ATTACKS_9,
     ADD_ATTACKS_6,
     ADD_ATTACKS_5,
@@ -52,6 +56,7 @@ from app.combat_rules.effects import (
     INVULNERABLE_5,
     RANGED_INVULNERABLE_4,
     WORSE_MELEE_SKILL,
+    WORSE_RANGED_SKILL,
     MELTA_2,
     MELTA_3,
     MELTA_4,
@@ -296,6 +301,28 @@ ENTRIES = [
         "A failed hazard roll for the weapon is re-rolled (checked once per weapon).",
     ),
     (
+        MINUS_ONE_TOUGHNESS,
+        "-1 Toughness",
+        "Subtract 1 from the target's Toughness for this attack's Wound roll (minimum 1).",
+    ),
+    (
+        WORSEN_SAVE,
+        "Worsen Save by 1",
+        "Worsen the target's Save characteristic by 1 against this attack (not an "
+        "invulnerable save).",
+    ),
+    (
+        PLUS_TWO_TOUGHNESS,
+        "+2 Toughness",
+        "Add 2 to a defending model's Toughness (checked per model).",
+    ),
+    (
+        MINUS_ONE_MODEL_TOUGHNESS,
+        "-1 Toughness (Model)",
+        "Subtract 1 from a defending model's Toughness (checked per model; adds up with an "
+        "attack's -1 Toughness).",
+    ),
+    (
         IMPROVE_AP,
         "Improve AP by 1",
         "This attack's Armour Penetration is improved by 1.",
@@ -304,6 +331,11 @@ ENTRIES = [
         WORSE_MELEE_SKILL,
         "Worse Melee Weapon Skill",
         "The attacking model's melee weapons' Weapon Skill is worsened by 1.",
+    ),
+    (
+        WORSE_RANGED_SKILL,
+        "Worse Ranged Ballistic Skill",
+        "The attacking model's ranged weapons' Ballistic Skill is worsened by 1.",
     ),
     (
         RANGED_INVULNERABLE_4,

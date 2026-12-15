@@ -685,6 +685,8 @@ async def _prepared(
     defender_miracle=None,
     weapon_bonuses=None,
     decisions=None,
+    game_stratagems: tuple[list[Stratagem], list[Stratagem]] | None = None,
+    wound_sink=None,
 ) -> tuple:
     # Everything an attack needs to be resolved, once: a function that
     # resolves it (rolling its dice afresh each time), and whether the target
@@ -729,12 +731,17 @@ async def _prepared(
         )
 
     phase = stratagem_availability.calculator_phase(payload.in_engagement_range)
-    stratagems = await _usable_stratagems(
-        session, payload.stratagem_ids, attacker, "attacker", phase
-    )
-    defender_stratagems = await _usable_stratagems(
-        session, payload.defender_stratagem_ids, defender, "defender", phase
-    )
+    if game_stratagems is not None:
+        # (In a game: those in effect on each unit - see
+        # app/services/in_game/stratagem_effects.py.)
+        stratagems, defender_stratagems = (list(g) for g in game_stratagems)
+    else:
+        stratagems = await _usable_stratagems(
+            session, payload.stratagem_ids, attacker, "attacker", phase
+        )
+        defender_stratagems = await _usable_stratagems(
+            session, payload.defender_stratagem_ids, defender, "defender", phase
+        )
 
     _validate_rule_options(payload.attacker_rule_options, "attacker_rule_options")
     _validate_rule_options(payload.defender_rule_options, "defender_rule_options")
@@ -820,6 +827,7 @@ async def _prepared(
         defender_miracle=defender_miracle,
         weapon_bonuses=weapon_bonuses,
         decisions=decisions,
+        wound_sink=wound_sink,
     )
     return resolve, visible, in_range
 
@@ -841,6 +849,8 @@ async def calculate(
     defender_miracle=None,
     weapon_bonuses=None,
     decisions=None,
+    game_stratagems: tuple[list[Stratagem], list[Stratagem]] | None = None,
+    wound_sink=None,
 ) -> CombatOut:
     # Resolves an attack (see app/services/combat.py). See _prepared for
     # what the arguments are.
@@ -861,9 +871,12 @@ async def calculate(
         defender_miracle=defender_miracle,
         weapon_bonuses=weapon_bonuses,
         decisions=decisions,
+        game_stratagems=game_stratagems,
+        wound_sink=wound_sink,
     )
     result = resolve()
     return CombatOut(
+        wounds=result.wounds,
         visible=visible,
         in_range=in_range,
         in_engagement_range=payload.in_engagement_range,

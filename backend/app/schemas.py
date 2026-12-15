@@ -62,6 +62,7 @@ class LoadoutOptionOut(BaseModel):
     choices: list[LoadoutChoiceOut]
     max: int | None
     per: int | None
+    max_size: int | None = None
 
 
 class LoadoutVariantOut(LoadoutItemsOut):
@@ -425,6 +426,8 @@ class EnhancementOut(BaseModel):
     detachment_id: int
     keyword_ids: list[int]
     excluded_keyword_ids: list[int]
+    # At least one of these, if any.
+    any_keyword_ids: list[int] = []
     weapon_abilities: list[EnhancementWeaponAbilitySchema]
     datasheet_abilities: list[EnhancementDatasheetAbilitySchema]
     granted_keywords: list[EnhancementKeywordSchema]
@@ -721,6 +724,8 @@ class CombatOut(BaseModel):
     # with [INDIRECT FIRE] weapons.)
     hits: int = 0
     indirect_hits: int = 0
+    # How many wounds were scored (each an attack allocated to a model).
+    wounds: int = 0
     visible: bool
     in_range: bool
     in_engagement_range: bool

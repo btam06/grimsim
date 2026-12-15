@@ -311,6 +311,48 @@ def _explode(game: Game, transport_unit_id: int) -> None:
                 placed = deployment.positions(game)
 
 
+def deadly_demise(game: Game, unit: Unit, unit_model: UnitModel, position) -> None:
+    # A model with Deadly Demise is destroyed (not a transport with units
+    # inside - see _explode): a D6 - on a 6, each unit within 6" suffers its
+    # mortal wounds (rolled for each unit). (Its player can use a stratagem
+    # that sets it off anyway - e.g. Putrid Detonation, mortal wounds without
+    # the roll, and Afflicting those it hurts.)
+    from app.seeds.factions.death_guard import unit_abilities as death_guard_units
+
+    amount = next(
+        (
+            a.name[len(DEADLY_DEMISE):]
+            for a in unit_model.model.abilities
+            if a.name.startswith(DEADLY_DEMISE)
+        ),
+        None,
+    )
+    if amount is None or game.status != "in_progress":
+        return
+    detonated = death_guard_units.putrid_detonation(game, unit, unit_model)
+    if not detonated and dice.randint(1, 6) != 6:
+        return
+    here = deployment.base_at(unit_model, position.x, position.y, position.rotation)
+    placed = deployment.positions(game)
+    struck = []
+    for player in game.players:
+        for other in deployment.deployable_units(player):
+            bases = [
+                deployment.base_at(m, placed[m.id].x, placed[m.id].y, placed[m.id].rotation)
+                for m in other.unit_models
+                if m.id in placed and m.id != unit_model.id
+            ]
+            if any(gap(here, b) <= DEADLY_DEMISE_RANGE + TOLERANCE for b in bases):
+                struck.append(other)
+    for other in struck:
+        if not deployment.models_on_battlefield(game, other):
+            continue
+        wounds = _dice(amount)
+        casualties.mortal_wounds(game, other, wounds)
+        if detonated:
+            death_guard_units.detonation_struck(game, unit, other)
+
+
 def disembark(game: Game, unit: Unit, placement: dict[int, tuple[float, float, float]]) -> None:
     # The unit emergency disembarks as placed, if it can: the models left out
     # are destroyed, those set up take hazard rolls - and if it was the last

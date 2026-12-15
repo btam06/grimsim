@@ -170,6 +170,15 @@ enhancement_excluded_keywords = Table(
     Column("keyword_id", ForeignKey("keywords.id"), primary_key=True),
 )
 
+# Keywords of which a model (or for an upgrade, each model of the unit) must
+# have at least one ("HELBRUTE/MYPHITIC BLIGHT-HAULER unit only").
+enhancement_any_keywords = Table(
+    "enhancement_any_keywords",
+    Base.metadata,
+    Column("enhancement_id", ForeignKey("enhancements.id"), primary_key=True),
+    Column("keyword_id", ForeignKey("keywords.id"), primary_key=True),
+)
+
 # The enhancement a model in a unit carries (at most one per model).
 unit_model_enhancements = Table(
     "unit_model_enhancements",

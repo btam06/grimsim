@@ -38,11 +38,22 @@ SUPER_HEAVY_WALKER = "Super-heavy Walker"
 CORNER_SEGMENTS = 2
 
 
-def moves_through_terrain(unit: Unit, mobile: bool = False) -> bool:
+def moves_through_terrain(unit: Unit, mobile: bool = False, game: Game | None = None) -> bool:
     # Whether the unit moves through any terrain (INFANTRY, BEASTS, SWARM,
-    # MOBILE - or `mobile`: a Super-heavy Walker chose to be).
+    # MOBILE - its own or an enhancement's, e.g. Lancet of the Worldsore - or
+    # `mobile`: a Super-heavy Walker chose to be; or, in `game`, a stratagem
+    # lets it this phase - e.g. Relentless Grind).
+    from app.services.list_building import enhancements as enhancement_rules
+
+    if game is not None:
+        from app.services.in_game import stratagem_selections
+
+        if stratagem_selections.through_terrain(game, unit):
+            return True
     return (mobile and is_super_heavy_walker(unit)) or any(
-        k.name in THROUGH_ANY_TERRAIN for m in unit.unit_models for k in m.model.keywords
+        k in THROUGH_ANY_TERRAIN
+        for m in unit.unit_models
+        for k in enhancement_rules.model_keywords(unit, m)
     )
 
 
@@ -58,7 +69,7 @@ def blocking_terrain(game: Game, unit: Unit, mobile: bool = False) -> list[list[
     # (Imported here: shooting imports movement, which uses this module.)
     from app.services.in_game.shooting import dense_terrain
 
-    return [] if moves_through_terrain(unit, mobile) else dense_terrain(game)
+    return [] if moves_through_terrain(unit, mobile, game) else dense_terrain(game)
 
 
 def clearance(base: Base) -> float:

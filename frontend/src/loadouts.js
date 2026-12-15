@@ -55,6 +55,8 @@ export function takes(slot, option, part) {
 
 // How many models in a unit of `size` can take it (null: any).
 export function limitOf(option, size) {
+  // (None in a unit bigger than its max_size: "If this unit contains only 3 models".)
+  if (option.max_size != null && size > option.max_size) return 0
   if (option.max === null) return null
   return option.per ? option.max * Math.floor(size / option.per) : option.max
 }

@@ -6,6 +6,7 @@ from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.associations import (
+    enhancement_any_keywords,
     enhancement_excluded_keywords,
     enhancement_keywords,
     enhancement_weapon_ability_links,
@@ -54,6 +55,10 @@ class Enhancement(Base):
     )
     excluded_keywords: Mapped[list["Keyword"]] = relationship(
         secondary=enhancement_excluded_keywords, lazy="selectin"
+    )
+    # At least one of these, if any (e.g. HELBRUTE or MYPHITIC BLIGHT-HAULER).
+    any_keywords: Mapped[list["Keyword"]] = relationship(
+        secondary=enhancement_any_keywords, lazy="selectin"
     )
     # Abilities it grants in combat.
     weapon_ability_grants: Mapped[list["EnhancementWeaponAbility"]] = relationship(

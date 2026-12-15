@@ -123,6 +123,7 @@ NAMED: dict[str, tuple[Timing, ...]] = {
     "Simulacrum Imperialis": (("command", "own"),),  # end of it
     "Canoptek Swarm": (("command", "own"),),
     "Nightmare Shroud (Aura)": (("command", "opponent"),),  # Battle-shock step
+    "Entropic Knell": (("command", "opponent"),),  # Battle-shock step
     # --- Movement phase ---
     "Deep Strike": (("movement", "own"),),
     "Transdimensional Displacement": (("movement", "own"),),
@@ -137,6 +138,8 @@ NAMED: dict[str, tuple[Timing, ...]] = {
     "Powers of the C'tan": (("shooting", "own"),),
     "Malevolent Arcing": (("shooting", "own"),),
     "Stealth Optimisation": (("shooting", "opponent"),),
+    "Tank Hunters": (("shooting", "own"),),
+    "Bilemaw Blight": (("shooting", "own"),),  # start of it
     # --- Charge phase ---
     "Bloodlust": (("charge", "own"),),  # after a Charge move
     # --- Fight phase ---

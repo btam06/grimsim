@@ -140,6 +140,23 @@ class UnitEffect:
     # Only if an attack with this weapon hit it (e.g. Searing Flames: an
     # Acheron flame cannon) - by name, any of its profiles.
     weapon: str | None = None
+    # It's Afflicted (Death Guard's Nurgle's Gift - e.g. Bloodrust Deluge):
+    # by the army of the unit it's from.
+    afflicted: bool = False
+    # Added to its Battle-shock and Leadership tests (e.g. -1).
+    battle_shock: int = 0
+    # Added to its models' Objective Control characteristic (to at least 1
+    # if it's below 0... see objectives.model_oc).
+    oc: int = 0
+    # Added to its models' Toughness (e.g. Nurgle's Rot: -1, rotted).
+    toughness: int = 0
+    # Rules for attacks that target it - by units with `by_keyword` from the
+    # army of the unit it's from (or, with `only_source`, by that unit only):
+    # e.g. Blight Bombardment, friendly DEATH GUARD models' ranged attacks
+    # re-roll a Hit roll of 1. (Looked up by the ability's name in a game -
+    # see app/services/in_game/unit_effects.py.)
+    rules: tuple = ()
+    only_source: bool = False
     # How long: until the end of the affected unit's next turn ("their next
     # turn"), of this one ("this turn"), of this phase ("this phase"), or
     # until the start of its player's next turn ("my next turn").

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -26,7 +27,12 @@ from app.services.in_game import deployment
 # - before a weapon's saving throws are rolled: an Act of Faith (Adepta
 #   Sororitas) - a Miracle dice for one of them;
 # - as a saving throw fails: Necromechanic (the attack's Damage is 0);
-# - as a unit's targeted: Atavistic Instigation's stand firm or duck.
+# - as a unit's targeted: Atavistic Instigation's stand firm or duck; a
+#   stratagem used on it then (one the calculator does something with, or
+#   one used "just after an enemy unit has selected its targets" - e.g.
+#   Shambling Wall, Undying Spite);
+# - as a model's destroyed: a stratagem used then (e.g. Putrid Detonation -
+#   see offer_stratagem).
 #
 # An attack is resolved in one go (see app/services/combat.py), so when it
 # comes to a decision nobody's made yet, it stops (NeedDecision): the game's
@@ -53,6 +59,10 @@ ROLLS = {
 }
 STAND_FIRM = "stand_firm"
 DUCK = "duck"
+# As a unit's targeted: a stratagem its player uses on it then (e.g.
+# Disgustingly Resilient) - see targeted_stratagem.
+TARGETED_STRATAGEM = "targeted_stratagem"
+STRATAGEM = "stratagem:"
 
 
 class NeedDecision(Exception):
@@ -77,6 +87,10 @@ class Decisions:
     # Acts of Faith chosen: spent once the attack's done (see spend).
     miracles: list = field(default_factory=list)
     declined: set = field(default_factory=set)
+    # Units offered a stratagem as they're targeted, this attack.
+    offered: set = field(default_factory=set)
+    # The unit being offered one right now (see being_targeted).
+    targeting: int | None = None
 
     def _ask(self, decision: dict) -> str:
         if self.asked < len(self.answers):
@@ -155,6 +169,65 @@ class Decisions:
                 ],
             }
         )
+
+    def targeted_stratagem(self, unit: Unit) -> None:
+        # The unit's about to be attacked: its player can use a stratagem on
+        # it "just after an enemy unit has selected its targets" (one the
+        # calculator does something with, that they can use on it now - see
+        # stratagem_effects.py). Spent if they do; then it's in effect.
+        from app.engine import context
+        from app.services.in_game import game as game_service
+        from app.services.in_game import stratagem_effects
+
+        from app.services.in_game import stratagem_selections
+
+        player = deployment.owner(self.game, unit)
+        if unit.id in self.offered:
+            return
+        self.offered.add(unit.id)
+        self.targeting = unit.id
+        try:
+            usable = sorted(
+                (
+                    s
+                    for s in context.catalog().all("Stratagem")
+                    if (
+                        (
+                            stratagem_effects.side_of(s) == stratagem_effects.DEFENDER
+                            and stratagem_effects.has_combat_effect(s)
+                        )
+                        or stratagem_selections.on_targeted(s)
+                    )
+                    and game_service.stratagem_unavailable_reason(self.game, player, s, target=unit)
+                    is None
+                    and game_service.stratagem_target_reason(self.game, player, s, unit) is None
+                ),
+                key=lambda s: s.name,
+            )
+        finally:
+            self.targeting = None
+        if not usable:
+            return
+        answer = self._ask(
+            {
+                "type": TARGETED_STRATAGEM,
+                "seat": player.seat,
+                "unit_id": unit.id,
+                "prompt": f"{unit.label} is targeted: use a stratagem on it?",
+                "options": [
+                    {
+                        "id": f"{STRATAGEM}{s.id}",
+                        "label": f"{s.name} ({game_service.stratagem_cost(s, unit)[0]}CP)",
+                    }
+                    for s in usable
+                ]
+                + [{"id": DECLINE, "label": "No stratagem"}],
+            }
+        )
+        if answer == DECLINE:
+            return
+        stratagem = next(s for s in usable if f"{STRATAGEM}{s.id}" == answer)
+        game_service.spend_stratagem(self.game, player, stratagem, unit)
 
     # --- once rolls are made ---
 
@@ -259,8 +332,8 @@ class Decisions:
             return None
         if game_service.attack_stratagem_reason(self.game, player, stratagem, unit) is not None:
             return None
-        cost, _ = game_service.stratagem_cost(stratagem, unit)
-        discount, _ = game_service.ability_discount(self.game, player, unit)
+        cost, _ = game_service.stratagem_cost(stratagem, unit, self.game)
+        discount, _ = game_service.ability_discount(self.game, player, unit, stratagem)
         if game_service.free_rule(self.game, player, stratagem) is not None:
             return stratagem, 0
         return stratagem, max(0, cost - discount)
@@ -311,10 +384,59 @@ class Decisions:
         admech_saves.use_necromechanic(self.game, bearer_unit)
         return SaveChoice(f"Necromechanic: a {weapon.name} attack's Damage became 0")
 
+    def offer_stratagem(self, unit: Unit, stratagem, prompt: str) -> bool:
+        # Whether the unit's player uses the stratagem on it now (e.g. Putrid
+        # Detonation as its model's destroyed) - spent if they do.
+        from app.services.in_game import game as game_service
+
+        player = deployment.owner(self.game, unit)
+        cost = max(0, game_service.stratagem_cost(stratagem, unit, self.game)[0])
+        answer = self._ask(
+            {
+                "type": TARGETED_STRATAGEM,
+                "seat": player.seat,
+                "unit_id": unit.id,
+                "prompt": prompt,
+                "options": [
+                    {"id": f"{STRATAGEM}{stratagem.id}", "label": f"{stratagem.name} ({cost}CP)"},
+                    {"id": DECLINE, "label": "No stratagem"},
+                ],
+            }
+        )
+        if answer == DECLINE:
+            return False
+        game_service.spend_stratagem(self.game, player, stratagem, unit)
+        return True
+
     def spend(self) -> None:
         # Once the attack's done: the Miracle dice used are spent.
         for miracle in self.miracles:
             acts_of_faith.spend(self.game, miracle)
+
+
+_current: contextvars.ContextVar[Decisions | None] = contextvars.ContextVar(
+    "attack_decisions", default=None
+)
+
+
+def current() -> Decisions | None:
+    # The decisions of the attack being made now, if one is.
+    return _current.get()
+
+
+def bind(decisions: Decisions | None):
+    return _current.set(decisions)
+
+
+def unbind(token) -> None:
+    _current.reset(token)
+
+
+def being_targeted(unit: Unit) -> bool:
+    # Whether the unit's being offered a stratagem as an enemy unit selects
+    # it as a target, now.
+    decisions = current()
+    return decisions is not None and decisions.targeting == unit.id
 
 
 def possible(game: Game) -> bool:
@@ -335,6 +457,29 @@ def possible(game: Game) -> bool:
             for m in u.unit_models
             for a in m.model.abilities
         )
+        # (A stratagem used on a unit as it's targeted.)
+        or _targeted_stratagems(game)
+    )
+
+
+def _targeted_stratagems(game: Game) -> bool:
+    from app.engine import context
+    from app.services.in_game import stratagem_effects
+
+    from app.services.in_game import stratagem_selections
+
+    detachments = {d.id for p in game.players for d in p.army_list.detachments}
+    return any(
+        (s.is_core or {d.id for d in s.detachments} & detachments)
+        and (
+            (
+                stratagem_effects.side_of(s) == stratagem_effects.DEFENDER
+                and stratagem_effects.has_combat_effect(s)
+            )
+            or stratagem_selections.on_targeted(s)
+            or stratagem_selections.on_destroyed(s)
+        )
+        for s in context.catalog().all("Stratagem")
     )
 
 
