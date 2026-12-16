@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.migrations import (
     admech_faction_pack_1_5,
+    assigned_agents,
     attached_leaders,
     core_rule_texts,
     core_stratagems,
@@ -34,8 +35,10 @@ MIGRATIONS = [
     core_stratagems,
     attached_leaders,
     admech_faction_pack_1_5,
+    assigned_agents,
     event_companion_1_4,
     rewritten_ability_texts,
+    assigned_agents,
 ]
 
 

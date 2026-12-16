@@ -24,6 +24,7 @@ from app.combat_rules.conditions import (
     NOT_PISTOL,
     DAMAGED_BRACKETS,
     ANTI_CHAOS_2,
+    ANTI_DAEMON_4,
     ANTI_MONSTER_4,
     ANTI_CHARACTER_4,
     ANTI_MONSTER_2,
@@ -157,6 +158,11 @@ CORE_ENTRIES = [
         ANTI_CHAOS_2,
         "Anti-Chaos 2+",
         "The wound roll was a 2+ against a defending unit that contains a CHAOS model.",
+    ),
+    (
+        ANTI_DAEMON_4,
+        "Anti-Daemon 4+",
+        "The wound roll was a 4+ against a defending unit that contains a DAEMON model.",
     ),
     (
         ANTI_INFANTRY_2,

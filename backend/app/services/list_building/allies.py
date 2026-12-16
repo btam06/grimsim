@@ -30,25 +30,43 @@ def active_rules(list_faction: str, detachments: set[str] = frozenset()) -> list
     ]
 
 
-def model_rule(model: Model, model_faction: str, rules: list[AllyRule]) -> AllyRule | None:
-    # The rule letting a model from another faction into the list, if any.
+def unit_keywords(models: list[Model]) -> set[str]:
+    # A unit's keywords, for the ally rules: any of its models' (e.g. a Rogue
+    # Trader Entourage is a CHARACTER unit - its Rogue Trader is one).
+    return {k for model in models for k in _keywords(model)}
+
+
+def model_rule(
+    model: Model,
+    model_faction: str,
+    rules: list[AllyRule],
+    unit_keywords: set[str] | None = None,
+) -> AllyRule | None:
+    # The rule letting a model from another faction into the list, if any -
+    # by its unit's keywords, if given (unit_keywords), otherwise its own.
+    keywords = _keywords(model) if unit_keywords is None else unit_keywords
     return next(
         (
             rule
             for rule in rules
-            if rule.ally_faction == model_faction and set(rule.model_keywords) & _keywords(model)
+            if rule.ally_faction == model_faction and set(rule.model_keywords) & keywords
         ),
         None,
     )
 
 
 def model_unavailable_reason(
-    model: Model, model_faction: str, list_faction: str, rules: list[AllyRule]
+    model: Model,
+    model_faction: str,
+    list_faction: str,
+    rules: list[AllyRule],
+    unit_keywords: set[str] | None = None,
 ) -> str | None:
-    # Why a list can't include a model, or None if it can.
+    # Why a list can't include a model (in a unit with these keywords, if
+    # given), or None if it can.
     if model_faction == list_faction:
         return None
-    if model_rule(model, model_faction, rules) is None:
+    if model_rule(model, model_faction, rules, unit_keywords) is None:
         return f"{model.name} ({model_faction}) can't be included in a {list_faction} list"
     return None
 
@@ -177,16 +195,19 @@ def unit_unavailable_reason(
     unit_faction = context.faction_names[faction_unit.faction_id]
     if not faction_allowed(unit_faction, context.faction, rules):
         return f"{faction_unit.name} ({unit_faction}) can't be included in a {context.faction} list"
+    keywords = unit_keywords(models)
     for model in models:
         reason = model_unavailable_reason(
-            model, context.faction_names[model.faction_id], context.faction, rules
+            model, context.faction_names[model.faction_id], context.faction, rules, keywords
         ) or subfaction_reason(
             model, context.faction, context.army_list.subfaction, context.detachments
         )
         if reason:
             return reason
-    reason = _model_limit_reason(context, models, rules) or _subfaction_points_reason(
-        context, points, models
+    reason = (
+        _model_limit_reason(context, models, rules)
+        or _unit_limit_reason(context, models, rules)
+        or _subfaction_points_reason(context, points, models)
     )
     if reason:
         return reason
@@ -224,6 +245,51 @@ def _subfaction_points_reason(context: ListContext, points: int, models: list[Mo
     return None
 
 
+def _units(context: ListContext, models: list[Model]) -> list[list[Model]]:
+    # The list's units' models: the others', then the one being added.
+    return [[um.model for um in unit.unit_models] for unit in context.other_units] + [models]
+
+
+def _unit_limit_reason(
+    context: ListContext, models: list[Model], rules: list[AllyRule]
+) -> str | None:
+    # Why adding this unit would take the list past an ally rule's unit cap
+    # for its points limit (e.g. Assigned Agents: 2 RETINUE units at Strike
+    # Force), or None. Units a rule's free_units lets in don't count, up to
+    # one per unit with the paired keywords.
+    units = [m for m in _units(context, models) if m]
+    counts: dict[int, int] = {}
+    free: dict[tuple[int, str], int] = {}
+    for unit_models in units:
+        model_faction = context.faction_names[unit_models[0].faction_id]
+        if model_faction == context.faction:
+            continue
+        keywords = unit_keywords(unit_models)
+        rule = model_rule(unit_models[0], model_faction, rules, keywords)
+        if rule is None:
+            continue
+        exempt = next((k for k, _ in rule.free_units if k in keywords), None)
+        if exempt is not None:
+            free[(id(rule), exempt)] = free.get((id(rule), exempt), 0) + 1
+        else:
+            counts[id(rule)] = counts.get(id(rule), 0) + 1
+    for rule in rules:
+        limit = rule.unit_limits.get(context.army_list.points_limit)
+        if limit is None:
+            continue
+        count = counts.get(id(rule), 0)
+        for keyword, per in rule.free_units:
+            allowance = sum(1 for u in units if set(per) <= unit_keywords(u))
+            count += max(0, free.get((id(rule), keyword), 0) - allowance)
+        if count > limit:
+            return (
+                f"a {context.faction} list of {context.army_list.points_limit} pts can include "
+                f"at most {limit} {' / '.join(rule.model_keywords)} {rule.ally_faction} "
+                f"unit{'s' if limit != 1 else ''}"
+            )
+    return None
+
+
 def _model_limit_reason(
     context: ListContext, models: list[Model], rules: list[AllyRule]
 ) -> str | None:
@@ -231,16 +297,15 @@ def _model_limit_reason(
     # choice group (only one rule of a group can be used), or None.
     # By id(rule), since a rule (holding a dict) isn't hashable.
     counts: dict[int, int] = {}
-    every_model = [
-        unit_model.model for unit in context.other_units for unit_model in unit.unit_models
-    ] + models
-    for model in every_model:
-        model_faction = context.faction_names[model.faction_id]
-        if model_faction == context.faction:
-            continue
-        rule = model_rule(model, model_faction, rules)
-        if rule is not None:
-            counts[id(rule)] = counts.get(id(rule), 0) + 1
+    for unit_models in _units(context, models):
+        keywords = unit_keywords(unit_models)
+        for model in unit_models:
+            model_faction = context.faction_names[model.faction_id]
+            if model_faction == context.faction:
+                continue
+            rule = model_rule(model, model_faction, rules, keywords)
+            if rule is not None:
+                counts[id(rule)] = counts.get(id(rule), 0) + 1
     used_rules = [rule for rule in rules if id(rule) in counts]
     for rule in used_rules:
         count = counts[id(rule)]

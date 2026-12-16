@@ -17,6 +17,7 @@ from app.combat_rules.conditions import (
     ANTI_INFANTRY_5,
     ANTI_PSYKER_4,
     ANTI_CHAOS_2,
+    ANTI_DAEMON_4,
     ANTI_MONSTER_4,
     ANTI_CHARACTER_4,
     ANTI_MONSTER_2,
@@ -52,6 +53,7 @@ from app.combat_rules.effects import (
     ADD_ATTACKS_3,
     ADD_ATTACKS_2,
     ADD_TWO_EXTRA_HITS,
+    ADD_THREE_EXTRA_HITS,
     ASSAULT,
     AUTO_PASS_WOUND,
     BLAST,
@@ -137,6 +139,12 @@ ENTRIES = [
         "Anti-Chaos 2+",
         "Against a defending unit that contains a CHAOS model, a wound roll of 2+ is a critical wound.",
         [ANTI_CHAOS_2],
+        [FORCE_CRITICAL_WOUND],
+    ),
+    (
+        "Anti-Daemon 4+",
+        "Against a defending unit that contains a DAEMON model, a wound roll of 4+ is a critical wound.",
+        [ANTI_DAEMON_4],
         [FORCE_CRITICAL_WOUND],
     ),
     (
@@ -487,10 +495,24 @@ ENTRIES = [
         [ADD_TWO_EXTRA_HITS],
     ),
     (
+        "Sustained 3",
+        "Each critical hit (an unmodified roll of 6 to hit) scores 3 additional hits.",
+        [CRITICAL_HIT],
+        [ADD_THREE_EXTRA_HITS],
+    ),
+    (
         "Sustained D3",
         "Each critical hit (an unmodified roll of 6 to hit) scores D3 additional hits.",
         [CRITICAL_HIT],
         [ADD_D3_EXTRA_HITS],
+    ),
+    (
+        # Rules text only (the Culexus Assassin's animus speculum).
+        "Psychic Assassin",
+        "Each time you select a PSYKER unit as the target for this weapon, until those attacks "
+        "are resolved, change the Attacks characteristic of this weapon to 6.",
+        [],
+        [],
     ),
     (
         # In a game, the bearer can't fire it again once it has (see

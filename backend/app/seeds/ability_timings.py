@@ -158,6 +158,7 @@ PATTERNS: tuple[tuple[re.Pattern, tuple[Timing, ...]], ...] = (
 
 # Abilities whose text names a phase, but that aren't used at a set time.
 UNTIMED_NAMES = {
+    "Shadow Assignment": "list building (it can be swapped at Declare Battle Formations)",
     "Damaged: 1-8 Wounds Remaining (Tesseract Vault)": "characteristics",
     "Atavistic Instigation": "whenever its heavy death ray targets a unit",
     "Cold Fervour (Spread)": "whenever its unit destroys a unit",

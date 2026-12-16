@@ -15,6 +15,7 @@ CRITICAL_HIT = "critical_hit"
 CRITICAL_WOUND = "critical_wound"
 ALWAYS = "always"
 ANTI_CHAOS_2 = "anti_chaos_2"
+ANTI_DAEMON_4 = "anti_daemon_4"
 ANTI_CHARACTER_4 = "anti_character_4"
 ANTI_CHARACTER_5 = "anti_character_5"
 ANTI_FLY_2 = "anti_fly_2"
@@ -194,6 +195,16 @@ def anti_chaos_2(context: dict) -> bool:
         context.get("step") == "wound"
         and context.get("roll", 0) >= 2
         and "CHAOS" in context.get("defender_keywords", set())
+    )
+
+
+def anti_daemon_4(context: dict) -> bool:
+    # As anti_psyker_2, for a wound roll of 4+ against a unit that contains a
+    # DAEMON model (e.g. "Anti-Daemon 4+").
+    return (
+        context.get("step") == "wound"
+        and context.get("roll", 0) >= 4
+        and "DAEMON" in context.get("defender_keywords", set())
     )
 
 
@@ -734,6 +745,7 @@ CORE_CONDITIONS = {
     NOT_PISTOL: not_pistol,
     **{f"damaged_{n}": _damaged(n) for n in DAMAGED_BRACKETS},
     ANTI_CHAOS_2: anti_chaos_2,
+    ANTI_DAEMON_4: anti_daemon_4,
     DEFENDER_BELOW_STARTING_STRENGTH: defender_below_starting_strength,
     DEFENDER_BELOW_HALF_STRENGTH: defender_below_half_strength,
     DEFENDER_BATTLE_SHOCKED: defender_battle_shocked,

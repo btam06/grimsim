@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from app.db import get_session
 from app.models import (
     ArmyList,
+    DatasheetLoadout,
     Detachment,
     DetachmentRule,
     Faction,
@@ -227,6 +228,24 @@ async def eligible_for_list(list_id: int, session: AsyncSession = Depends(get_se
     models = (
         await session.execute(select(Model).options(selectinload(Model.keywords)))
     ).scalars().all()
+    # Each model's datasheets' keywords (any of their models'): the ally rules
+    # go by unit, so e.g. a Rogue Trader Entourage's Death Cult Assassin is
+    # in as its CHARACTER unit is.
+    unit_of = {fu.id: fu for fu in faction_units}
+    by_name = {(m.faction_id, m.name): m for m in models}
+    sheet_keywords: dict[int, set[str]] = {}
+    for loadout in (await session.execute(select(DatasheetLoadout))).scalars().all():
+        faction_unit = unit_of.get(loadout.faction_unit_id)
+        if faction_unit is None:
+            continue
+        sheet = [
+            by_name[(faction_unit.faction_id, name)]
+            for name in loadout.models
+            if (faction_unit.faction_id, name) in by_name
+        ]
+        keywords = list_building.unit_keywords(sheet)
+        for model in sheet:
+            sheet_keywords.setdefault(model.id, set()).update(keywords)
     return ListEligibleOut(
         faction_unit_ids=sorted(
             fu.id
@@ -239,7 +258,8 @@ async def eligible_for_list(list_id: int, session: AsyncSession = Depends(get_se
             m.id
             for m in models
             if list_building.model_unavailable_reason(
-                m, context.faction_names[m.faction_id], context.faction, rules
+                m, context.faction_names[m.faction_id], context.faction, rules,
+                sheet_keywords.get(m.id),
             )
             is None
             and list_building.subfaction_reason(

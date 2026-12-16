@@ -25,6 +25,7 @@ from app.combat_rules.effects import (
     ADD_ATTACKS_3,
     ADD_ATTACKS_2,
     ADD_TWO_EXTRA_HITS,
+    ADD_THREE_EXTRA_HITS,
     ASSAULT,
     AUTO_PASS_WOUND,
     BENEFIT_OF_COVER,
@@ -149,6 +150,11 @@ ENTRIES = [
         ADD_TWO_EXTRA_HITS,
         "Add Two Extra Hits",
         "Adds two additional hits to the attack chain.",
+    ),
+    (
+        ADD_THREE_EXTRA_HITS,
+        "Add Three Extra Hits",
+        "Adds three additional hits to the attack chain.",
     ),
     (
         ASSAULT,

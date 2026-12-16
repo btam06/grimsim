@@ -78,6 +78,7 @@ BLAST_2 = "blast_2"
 REROLL_FAILED_WOUNDS = "reroll_failed_wounds"
 DEADLY_DEMISE = "deadly_demise"
 ADD_TWO_EXTRA_HITS = "add_two_extra_hits"
+ADD_THREE_EXTRA_HITS = "add_three_extra_hits"
 BENEFIT_OF_COVER = "benefit_of_cover"
 HEAVY = "heavy"
 MELTA_3 = "melta_3"
@@ -489,6 +490,12 @@ def add_two_extra_hits(state: dict[str, Any], pending: deque[dict[str, Any]]) ->
         pending.append({"auto_hit": True})
 
 
+def add_three_extra_hits(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
+    # As add_two_extra_hits, three (e.g. Sustained Hits 3).
+    for _ in range(3):
+        pending.append({"auto_hit": True})
+
+
 def benefit_of_cover(state: dict[str, Any], pending: deque[dict[str, Any]]) -> None:
     # The target has the Benefit of Cover against this attack (e.g. Stealth),
     # exactly as if the defender were in cover - it doesn't stack with being in
@@ -659,6 +666,7 @@ EFFECTS = {
     REROLL_FAILED_WOUNDS: reroll_failed_wounds,
     DEADLY_DEMISE: deadly_demise,
     ADD_TWO_EXTRA_HITS: add_two_extra_hits,
+    ADD_THREE_EXTRA_HITS: add_three_extra_hits,
     BENEFIT_OF_COVER: benefit_of_cover,
     HEAVY: heavy,
     MELTA_3: melta_3,

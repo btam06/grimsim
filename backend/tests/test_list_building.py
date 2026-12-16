@@ -366,9 +366,74 @@ async def test_freeblades_cap_leaves_imperial_agents_alone(army: Army):
     list_id = await army.list("Adeptus Mechanicus")
     agent = await army.model("Imperial Agents", "Inquisitor", "CHARACTER")
     knight = await army.model("Imperial Knights", "Knight", "TITANIC", "IMPERIUM")
-    for _ in range(3):
+    for _ in range(2):
         assert (await army.unit(list_id, "Imperial Agents", agent)).status_code == 201
     assert (await army.unit(list_id, "Imperial Knights", knight)).status_code == 201
+
+
+# --- Assigned Agents: Imperial Agents units, capped by battle size ---
+
+
+@pytest.mark.parametrize(
+    "points_limit,keyword,cap",
+    [(2000, "CHARACTER", 2), (1000, "CHARACTER", 1), (2000, "REQUISITIONED", 1),
+     (2000, "RETINUE", 2), (1000, "RETINUE", 1)],
+)
+async def test_assigned_agents_caps_units_by_battle_size(army: Army, points_limit, keyword, cap):
+    list_id = await army.list("Adeptus Mechanicus", points_limit=points_limit)
+    agent = await army.model("Imperial Agents", "Agent", keyword, "IMPERIUM")
+    for _ in range(cap):
+        assert (await army.unit(list_id, "Imperial Agents", agent)).status_code == 201
+    response = await army.unit(list_id, "Imperial Agents", agent)
+    assert response.status_code == 400
+    assert f"at most {cap} {keyword}" in response.json()["detail"]
+
+
+async def test_assigned_agents_dedicated_transports_are_not_capped(army: Army):
+    list_id = await army.list("Adeptus Mechanicus", points_limit=1000)
+    rhino = await army.model("Imperial Agents", "Rhino", "DEDICATED TRANSPORT", "IMPERIUM")
+    for _ in range(3):
+        assert (await army.unit(list_id, "Imperial Agents", rhino)).status_code == 201
+
+
+async def test_inquisitorial_henchmen_dont_count_towards_retinue(army: Army):
+    list_id = await army.list("Adeptus Mechanicus", points_limit=1000)
+    retinue = await army.model("Imperial Agents", "Vigilant", "RETINUE", "IMPERIUM")
+    henchmen = await army.model(
+        "Imperial Agents", "Agent", "RETINUE", "INQUISITORIAL AGENTS", "IMPERIUM"
+    )
+    inquisitor = await army.model("Imperial Agents", "Inquisitor", "CHARACTER", "INQUISITOR")
+    assert (await army.unit(list_id, "Imperial Agents", retinue)).status_code == 201
+    # The one RETINUE unit is taken, and there's no INQUISITOR yet.
+    assert (await army.unit(list_id, "Imperial Agents", henchmen)).status_code == 400
+    assert (await army.unit(list_id, "Imperial Agents", inquisitor)).status_code == 201
+    assert (await army.unit(list_id, "Imperial Agents", henchmen)).status_code == 201
+    # One per INQUISITOR unit.
+    assert (await army.unit(list_id, "Imperial Agents", henchmen)).status_code == 400
+
+
+async def test_assigned_agents_go_by_the_units_keywords(army: Army, client: AsyncClient):
+    # A Rogue Trader Entourage is a CHARACTER unit: its Rogue Trader is one,
+    # its Death Cult Assassin isn't.
+    list_id = await army.list("Adeptus Mechanicus")
+    trader = await army.model("Imperial Agents", "Rogue Trader", "CHARACTER", "IMPERIUM")
+    assassin = await army.model("Imperial Agents", "Death Cult Assassin", "IMPERIUM")
+    faction_unit = await client.post(
+        "/faction-units",
+        json={"name": "Entourage", "faction_id": await army.faction("Imperial Agents")},
+    )
+    response = await client.post(
+        "/units",
+        json={
+            "faction_unit_id": faction_unit.json()["id"],
+            "points": 105,
+            "list_id": list_id,
+            "unit_models": [{"model_id": trader}, {"model_id": assassin}],
+        },
+    )
+    assert response.status_code == 201
+    # On its own, the assassin isn't anything Assigned Agents lets in.
+    assert (await army.unit(list_id, "Imperial Agents", assassin)).status_code == 400
 
 
 # --- Chaos Knights: Iconoclast Fiefdom's DAMNED units ---

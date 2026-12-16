@@ -86,11 +86,12 @@ async def ally_warlord_reason(
         return None
     rules = allies.active_rules(faction.name, detachments)
     unit_faction = unit.faction_unit.faction.name
+    keywords = allies.unit_keywords([um.model for um in unit.unit_models])
     for unit_model in unit.unit_models:
         ally = allies.subfaction_ally(unit_model.model, faction.name, subfaction, detachments)
         if ally is not None:
             return f"{ally['detachment']}: a {ally['keyword']} model can't be the list's Warlord"
-        rule = allies.model_rule(unit_model.model, unit_faction, rules)
+        rule = allies.model_rule(unit_model.model, unit_faction, rules, keywords)
         if rule is not None and not rule.warlord:
             keywords = "/".join(rule.model_keywords)
             return f"{rule.detachment or rule.ally_faction}: a {keywords} model can't be the list's Warlord"
