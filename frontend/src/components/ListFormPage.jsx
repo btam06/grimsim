@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faFeatherPointed,
+  faFileExport,
   faHammer,
   faPencil,
   faScroll,
@@ -20,6 +21,7 @@ import ImportListForm from './ImportListForm'
 import Select from './Select'
 import { CopyButton, DatasheetButton, DeleteButton, EditButton } from './IconButtons'
 import { listPoints } from '../listPoints'
+import { listAsText } from '../listExport'
 
 const POINTS_LIMIT_OPTIONS = [
   { id: '2000', name: '2000 points' },
@@ -110,6 +112,9 @@ function ListFormPage({
   const [view, setView] = useState('edit')
   // A new list: built here, or imported from text.
   const [importing, setImporting] = useState(false)
+  // Whether the list's export (it as text) is shown.
+  const [exporting, setExporting] = useState(false)
+  const [copied, setCopied] = useState(false)
   const codex = Boolean(editingList) && view === 'codex'
   useEffect(() => {
     listDispositions()
@@ -233,6 +238,56 @@ function ListFormPage({
   // What the faction's lists select, if anything (e.g. a Space Marines
   // Chapter).
   const selectedFaction = factions.find((f) => String(f.id) === form.faction_id)
+
+  // The list as text - as saved, so its form's unsaved changes aren't in it.
+  const sectionOf = (unit) => {
+    if (isCharacter(unit)) return 'CHARACTERS'
+    const shared = sharedKeywords(unit)
+    if (shared.has('BATTLELINE')) return 'BATTLELINE'
+    if (shared.has('DEDICATED TRANSPORT')) return 'DEDICATED TRANSPORTS'
+    return 'OTHER DATASHEETS'
+  }
+  const buildExport = () =>
+    listAsText({
+      list: editingList,
+      units: unitsInThisList,
+      factionName: factions.find((f) => f.id === editingList.faction_id)?.name ?? '',
+      detachments: detachments.filter((d) => editingList.detachment_ids.includes(d.id)),
+      // (Its disposition, or the only one its detachments offer.)
+      dispositionName: (
+        dispositions.find((d) => d.id === editingList.disposition_id) ??
+        (dispositionOptions.length === 1 ? dispositionOptions[0] : null)
+      )?.name,
+      warlordId: editingList.warlord_unit_id,
+      sectionOf,
+      name: {
+        factionUnit: factionUnitName,
+        model: modelName,
+        wargear: wargearName,
+        enhancement: (id) => enhancements.find((e) => e.id === id)?.name ?? `#${id}`,
+        rule: (id) => detachmentRules.find((r) => r.id === id)?.name ?? `#${id}`,
+      },
+      weapon: (id) => weapons.find((w) => w.id === id) ?? { name: `#${id}`, weapon_type: null },
+      enhancementPoints: (id) => enhancements.find((e) => e.id === id)?.points ?? 0,
+    })
+  const exportText = editingList && exporting ? buildExport() : null
+  const fileName = `${(editingList?.name || 'list').replace(/[^\w\- ]+/g, '').trim() || 'list'}.txt`
+  const copyExport = async () => {
+    try {
+      await navigator.clipboard.writeText(exportText)
+      setCopied(true)
+    } catch {
+      setError("Couldn't copy to the clipboard - select the text and copy it instead")
+    }
+  }
+  const downloadExport = () => {
+    const url = URL.createObjectURL(new Blob([exportText], { type: 'text/plain' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   const handleFactionChange = (faction_id) => {
     setForm({ ...form, faction_id, detachment_ids: [], subfaction: '', disposition_id: '' })
@@ -488,6 +543,36 @@ function ListFormPage({
             <button type="button" onClick={() => onAddUnit(editingList.id)}>
               + Add Unit
             </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCopied(false)
+              setExporting(!exporting)
+            }}
+          >
+            <FontAwesomeIcon icon={faFileExport} /> {exportText === null ? 'Export' : 'Hide Export'}
+          </button>
+          {exportText !== null && (
+            <div className="list-export">
+              <p className="hint">
+                The list as saved, in the official app's text format - it can be imported back
+                with Transcribe.
+              </p>
+              <textarea
+                className="import-text"
+                readOnly
+                rows={Math.min(30, exportText.split('\n').length)}
+                value={exportText}
+                onFocus={(e) => e.target.select()}
+              />
+              <button type="button" onClick={copyExport}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+              <button type="button" onClick={downloadExport}>
+                Download {fileName}
+              </button>
+            </div>
           )}
           {codex ? (
             <CodexView

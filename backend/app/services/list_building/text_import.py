@@ -60,6 +60,8 @@ _REPEAT = re.compile(r"\s*[(\[]\s*[x×]\s*(?P<count>\d+)\s*[)\]]\s*$", re.I)
 _TRAIL_COUNT = re.compile(r"^(?P<name>.*?)\s+[x×]\s*(?P<count>\d+)$", re.I)
 _LABEL = re.compile(r"^(?:char|unit)\s*\d+\s*[:.)]\s*", re.I)
 _ENHANCEMENT = re.compile(r"^(?:enhancements?|upgrades?|relics?)\s*[:\-]\s*(?P<name>.+)$", re.I)
+# A detachment rule it's selected for ("Selected: Houndpack Alphas").
+_SELECTED = re.compile(r"^(?:selected(?:\s+for)?|detachment\s+rule)\s*[:\-]\s*(?P<name>.+)$", re.I)
 _WARLORD = re.compile(r"^warlord\b(?:\s*[:\-]\s*(?:yes|true))?$", re.I)
 _LEADING = re.compile(
     r"^(?:leading|leads|attached\s+to|joined\s+to|joins)\s*[:\-]?\s*(?P<name>.+)$", re.I
@@ -93,6 +95,8 @@ class ParsedUnit:
     size: int | None = None
     warlord: bool = False
     enhancements: list[str] = field(default_factory=list)
+    # Detachment rules it's selected for (e.g. Houndpack Alphas).
+    selected_rules: list[str] = field(default_factory=list)
     # What's listed for it that isn't a model group, in order: items (a
     # one-model unit's), and anything else not understood here (an
     # enhancement or a model, without saying so - matched later).
@@ -112,7 +116,7 @@ class ParsedUnit:
         # header line, or a section heading, has none).
         return bool(
             self.points is not None or self.size is not None or self.warlord
-            or self.enhancements or self.items or self.groups or self.leading or self.leaders
+            or self.enhancements or self.selected_rules or self.items or self.groups or self.leading or self.leaders
         )
 
 
@@ -257,6 +261,8 @@ def _detail(unit: ParsedUnit, text: str, group: ParsedGroup | None) -> ParsedGro
         unit.leaders += [_strip_points(n) for n in _split_top(leaders["name"])]
     elif (enhancement := _ENHANCEMENT.match(text)):
         unit.enhancements.append(_strip_points(enhancement["name"]))
+    elif (selected := _SELECTED.match(text)):
+        unit.selected_rules.append(selected["name"].strip())
     else:
         text = _strip_points(text)
         counted = _COUNTED.match(text)

@@ -287,3 +287,33 @@ async def test_import_sizes_units_and_attaches_leaders(
     assert len(units[rangers]["unit_models"]) == 10
     assert units[captain]["attached_to_id"] == units[rangers]["id"]
     assert made["warlord_unit_id"] == units[captain]["id"]
+
+
+def test_a_selected_detachment_rule_is_read():
+    unit = _blocks("L\nF\nCHARACTERS\nWar Dog Brigand (135 Points)\n• Selected: Houndpack Alphas\n")[
+        "War Dog Brigand"
+    ]
+    assert unit.selected_rules == ["Houndpack Alphas"]
+
+
+async def test_import_selects_units_for_detachment_rules(
+    client: AsyncClient, session: AsyncSession, faction_id: int
+):
+    gladius, _, boss, _ = await _setup(client, session, faction_id)
+    character = next(
+        k["id"] for k in (await client.get("/keywords")).json() if k["name"] == "CHARACTER"
+    )
+    response = await client.post("/detachment-rules", json={
+        "detachment_id": gladius, "name": "Chosen Bosses",
+        "keyword_option_ids": [[character]], "selection_limit": 1,
+    })
+    assert response.status_code == 201, response.text
+    rule = response.json()["id"]
+    text = TEXT.replace("• Warlord\n", "• Warlord\n• Selected: Chosen Bosses\n• Selected: Nope\n")
+    body = (await client.post("/lists/import", json={"text": text})).json()
+    assert "Ranger Boss: detachment rule Nope not found; left out" in body["warnings"]
+    boss_unit = next(
+        u for u in (await client.get("/units")).json()
+        if u["list_id"] == body["list"]["id"] and u["faction_unit_id"] == boss
+    )
+    assert boss_unit["selected_rule_ids"] == [rule]

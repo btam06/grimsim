@@ -14,7 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_session
-from app.models import Detachment, Disposition, Enhancement, Faction, FactionUnit, Model
+from app.models import (
+    Detachment,
+    DetachmentRule,
+    Disposition,
+    Enhancement,
+    Faction,
+    FactionUnit,
+    Model,
+)
 from app.routers import lists as list_routes
 from app.routers import units as unit_routes
 from app.schemas import ArmyListIn, ListImportIn, ListImportOut, UnitIn, UnitModelIn
@@ -369,6 +377,18 @@ async def import_list(payload: ListImportIn, session: AsyncSession = Depends(get
             )
         ).scalars()
     ) if chosen else []
+    # The detachments' rules units are selected for (e.g. Houndpack Alphas).
+    selectable = [
+        rule
+        for rule in (
+            await session.execute(
+                select(DetachmentRule)
+                .options(selectinload(DetachmentRule.selection_limit_link))
+                .where(DetachmentRule.detachment_id.in_([d.id for d in chosen]))
+            )
+        ).scalars()
+        if rule.selection_limit is not None
+    ]
     # Each unit made: (what it was read from, its datasheet, its payload, its id).
     made: list[tuple[ParsedUnit, FactionUnit, UnitIn, int]] = []
     warlord_unit_id = None
@@ -401,6 +421,13 @@ async def import_list(payload: ListImportIn, session: AsyncSession = Depends(get
                 upgrade_id = enhancement.id
             else:
                 enhancement_ids.append(enhancement.id)
+        selected_rule_ids: list[int] = []
+        for name in parsed_unit.selected_rules:
+            found = find_name(name, [r.name for r in selectable])
+            if found is None:
+                warnings.append(f"{label}: detachment rule {name} not found; left out")
+                continue
+            selected_rule_ids.append(next(r.id for r in selectable if r.name == found))
         if enhancement_ids:
             keyworded = {
                 m.id: {k.name for k in m.keywords}
@@ -421,6 +448,7 @@ async def import_list(payload: ListImportIn, session: AsyncSession = Depends(get
             list_id=list_id,
             unit_models=unit_models,
             upgrade_id=upgrade_id,
+            selected_rule_ids=selected_rule_ids,
         )
         unit, reason = await _save_unit(session, unit_payload)
         if unit is None and reason and any(e.weapon_ids or e.wargear_ids for e in unit_models):
@@ -441,6 +469,7 @@ async def import_list(payload: ListImportIn, session: AsyncSession = Depends(get
                     e.model_copy(update={"enhancement_id": None})
                     for e in unit_payload.unit_models
                 ],
+                selected_rule_ids=selected_rule_ids,
             )
             unit, _ = await _save_unit(session, bare)
             if unit is not None:
