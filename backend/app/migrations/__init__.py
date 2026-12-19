@@ -4,6 +4,7 @@ from app.migrations import (
     admech_faction_pack_1_5,
     assigned_agents,
     attached_leaders,
+    blessings_of_khorne,
     core_rule_texts,
     core_stratagems,
     event_companion_1_4,
@@ -38,7 +39,7 @@ MIGRATIONS = [
     assigned_agents,
     event_companion_1_4,
     rewritten_ability_texts,
-    assigned_agents,
+    blessings_of_khorne,
 ]
 
 

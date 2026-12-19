@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 
 from fastapi import HTTPException
 
@@ -85,16 +86,17 @@ def reason(game: Game, unit: Unit) -> str | None:
 
 
 def start(game: Game, unit: Unit, distance: str) -> GameSurgeMove:
-    # A rule lets the unit surge up to `distance` ("D6" - rolled now - or a
-    # number of inches).
+    # A rule lets the unit surge up to `distance` ("D6" or "D6+2" - rolled
+    # now - or a number of inches).
     if (why := reason(game, unit)) is not None:
         raise _bad_request(f"it can't make a surge move: {why}")
-    if distance.upper() == "D6":
-        inches = dice.randint(1, 6)
+    rolled = re.fullmatch(r"D6(?:\+(\d+))?", distance.upper())
+    if rolled:
+        inches = dice.randint(1, 6) + int(rolled[1] or 0)
     elif distance.isdigit():
         inches = int(distance)
     else:
-        raise _bad_request('a surge move goes "D6" or a number of inches')
+        raise _bad_request('a surge move goes "D6", "D6+N" or a number of inches')
     record = GameSurgeMove(
         unit_id=unit.id,
         target_unit_id=surge_target(game, unit).id,

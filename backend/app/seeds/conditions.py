@@ -12,6 +12,7 @@ from app.combat_rules.conditions import (
     ANTI_INFANTRY_5,
     ANTI_PSYKER_4,
     TARGET_CANT_FLY,
+    TARGET_CAN_FLY,
     MELEE_WEAPON,
     RANGED_WEAPON,
     ATTACKER_STATIONARY,
@@ -102,6 +103,11 @@ CORE_ENTRIES = [
         TARGET_CANT_FLY,
         "Target Can't FLY",
         "The defending unit has no FLY model. Applies at every step.",
+    ),
+    (
+        TARGET_CAN_FLY,
+        "Target Can FLY",
+        "The defending unit has a FLY model. Applies at every step.",
     ),
     (
         MELEE_WEAPON,

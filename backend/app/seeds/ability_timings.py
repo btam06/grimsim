@@ -142,6 +142,9 @@ NAMED: dict[str, tuple[Timing, ...]] = {
     "Bilemaw Blight": (("shooting", "own"),),  # start of it
     # --- Charge phase ---
     "Bloodlust": (("charge", "own"),),  # after a Charge move
+    "Devastating Assault": (("charge", "own"),),  # after a Charge move
+    "Murderous Charge": (("charge", "own"),),  # having charged
+    "Bloody Fury": (("shooting", "own"), ("charge", "own")),
     # --- Fight phase ---
     "Fights First": (("fight", "any"),),
     "Righteous Denunciation": (("fight", "any"),),  # start of it

@@ -61,6 +61,7 @@ TARGET_MODEL_CHARACTER = "target_model_character"
 TARGET_MODEL_VEHICLE = "target_model_vehicle"
 STRENGTH_EXCEEDS_TOUGHNESS = "strength_exceeds_toughness"
 TARGET_CANT_FLY = "target_cant_fly"
+TARGET_CAN_FLY = "target_can_fly"
 MELEE_WEAPON = "melee_weapon"
 RANGED_WEAPON = "ranged_weapon"
 ATTACKER_STATIONARY = "attacker_stationary"
@@ -415,6 +416,12 @@ def target_cant_fly(context: dict) -> bool:
     return "FLY" not in context.get("defender_keywords", set())
 
 
+def target_can_fly(context: dict) -> bool:
+    # At every step: the defending unit has a FLY model - e.g. Airborne
+    # Predator ("a unit that can FLY").
+    return "FLY" in context.get("defender_keywords", set())
+
+
 def target_not_monster_or_vehicle(context: dict) -> bool:
     # The opposite of target_monster_or_vehicle, at every step - e.g. for a
     # HUNTER: MONSTER/VEHICLE profile that can't attack anything else.
@@ -733,6 +740,7 @@ CORE_CONDITIONS = {
     ANTI_INFANTRY_5: anti_infantry_5,
     ANTI_PSYKER_4: anti_psyker_4,
     TARGET_CANT_FLY: target_cant_fly,
+    TARGET_CAN_FLY: target_can_fly,
     MELEE_WEAPON: melee_weapon,
     RANGED_WEAPON: ranged_weapon,
     ATTACKER_STATIONARY: attacker_stationary,
