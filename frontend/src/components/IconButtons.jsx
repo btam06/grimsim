@@ -1,16 +1,23 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCopy, faFileLines, faPencil, faXmark } from '@fortawesome/free-solid-svg-icons'
+import {
+  faCircleInfo,
+  faCopy,
+  faFileLines,
+  faPencil,
+  faXmark,
+} from '@fortawesome/free-solid-svg-icons'
 
 // Icon-only action buttons used across list items. The label is kept as the
 // button's tooltip and accessible name, so it still reads as "Edit" etc.
-function IconButton({ icon, label, variant, onClick }) {
+function IconButton({ active, icon, label, onClick, variant }) {
   return (
     <button
       type="button"
-      className={`icon-button icon-button--${variant}`}
+      className={`icon-button icon-button--${variant}${active ? ' active' : ''}`}
       onClick={onClick}
       title={label}
       aria-label={label}
+      {...(active === undefined ? {} : { 'aria-pressed': active })}
     >
       <FontAwesomeIcon icon={icon} />
     </button>
@@ -35,4 +42,9 @@ export function DatasheetButton({ onClick }) {
 
 export function DeleteButton({ onClick }) {
   return <IconButton icon={faXmark} label="Delete" variant="delete" onClick={onClick} />
+}
+
+// Shows (or hides) more about something - e.g. a detachment's rules.
+export function InfoButton({ active, label = 'Info', onClick }) {
+  return <IconButton active={active} icon={faCircleInfo} label={label} variant="info" onClick={onClick} />
 }

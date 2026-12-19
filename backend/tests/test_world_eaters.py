@@ -106,3 +106,45 @@ def test_local_datasheets():
     for name in ("Bloodthirster", "Bloodletters", "Plaguebearers"):
         assert name in daemons
     assert "BLOOD LEGIONS" in daemons["Bloodletters"]["models"][0]["keywords"]
+
+
+def test_damaged_profiles_without_oc_loss():
+    from app.seeds import datasheet_abilities as core
+
+    for top in (5, 7):
+        name = f"Damaged: 1-{top} Wounds Remaining (-1 to Hit)"
+        assert core.DAMAGED_PROFILES[name] == (top, 0)
+        assert name in core.CORE_RULES
+    # Skarbrand's: +2 melee Attacks, not -1 to hit.
+    skarbrand = "Damaged: 1-7 Wounds Remaining (Skarbrand)"
+    assert core.DAMAGED_PROFILES[skarbrand] == (7, 0)
+    assert skarbrand not in core.CORE_RULES
+    assert skarbrand in datasheet_abilities.RULES
+
+
+def test_added_attacks_are_once_per_weapon():
+    # (At the hit step, an extra attack would be queued for every attack.)
+    from app.combat_rules.conditions import MELEE_WEAPON, PRE_WEAPON
+
+    [rule] = datasheet_abilities.OPTIONS["Rage Embodied (Aura)"]["Rage Embodied"].rules
+    assert set(rule.conditions) == {PRE_WEAPON, MELEE_WEAPON}
+
+
+async def test_focused_ferocity_conditions_are_fixed(session: AsyncSession):
+    from app.migrations import focused_ferocity_attacks
+    from app.models import Condition, Stratagem
+    from sqlalchemy.orm import selectinload
+
+    rows = {k: Condition(keyword=k, name=k) for k in ("melee_attack", "melee_weapon", "pre_weapon")}
+    session.add_all(rows.values())
+    session.add(Stratagem(name="Focused Ferocity", cp=1, conditions=[rows["melee_attack"]]))
+    await session.flush()
+    await focused_ferocity_attacks.run(session)
+    stratagem = (
+        await session.execute(
+            select(Stratagem)
+            .where(Stratagem.name == "Focused Ferocity")
+            .options(selectinload(Stratagem.conditions))
+        )
+    ).scalar_one()
+    assert {c.keyword for c in stratagem.conditions} == {"melee_weapon", "pre_weapon"}

@@ -631,17 +631,39 @@ section .app-dialog form {
   width: 100%;
 }
 
-/* The info icon after text whose description shows in its hover tooltip
-   (see Described). */
+/* The info button after text, showing its description under it (see
+   Described) - in a checkbox or radio label, on a line of its own. */
 .described-icon {
+  padding: 0 0.15rem;
+  border: none;
+  background: transparent;
   font-size: 0.75em;
   opacity: 0.6;
-  cursor: help;
+  cursor: pointer;
+}
+
+section form .described-icon {
+  padding: 0 0.15rem;
 }
 
 .described-icon:hover,
 .described-icon:focus-visible {
   opacity: 1;
+}
+
+.described-text {
+  display: block;
+  flex-basis: 100%;
+  margin: 0.15rem 0 0.3rem;
+  padding: 0.35rem 0.5rem;
+  border-left: 2px solid #3b82f6;
+  background: #3b82f611;
+  font-size: 0.8rem;
+}
+
+.checkbox-field:has(> .described-text),
+.radio-option:has(> .described-text) {
+  flex-wrap: wrap;
 }
 
 /* Attacker and defender options side by side, stacking when narrow. */
@@ -1872,4 +1894,160 @@ section .app-dialog form {
 
 .list-export .import-text {
   margin-bottom: 0.5rem;
+}
+
+/* A detachment checkbox with its rules button (ListFormPage), and the rules
+   shown under the detachments. */
+/* The list form's detachments (ListFormPage): a box each, the whole box
+   ticking it, highlighted when taken; its rules button in the corner. */
+.detachment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.5rem;
+  margin: 0.35rem 0 0.5rem;
+}
+
+.detachment-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.5rem 0.4rem 0.5rem 0.65rem;
+  border: 1px solid #8886;
+  border-radius: 6px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.detachment-option:hover {
+  border-color: #888b;
+}
+
+.detachment-option:has(input:checked) {
+  border-color: #3b82f6;
+  background: #3b82f61a;
+}
+
+.detachment-option > .checkbox-field {
+  flex: 1 1 auto;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.detachment-option > .checkbox-field > input {
+  margin-top: 0.2rem;
+}
+
+.detachment-option__name {
+  font-weight: 600;
+}
+
+.detachment-option__text {
+  display: flex;
+  flex-direction: column;
+}
+
+.detachment-option__text > .hint {
+  margin: 0;
+}
+
+section form .detachment-option > .icon-button {
+  padding: 0.1rem 0.35rem;
+}
+
+.icon-button.active {
+  color: #3b82f6;
+  opacity: 1;
+}
+
+.detachment-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #8886;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.detachment-rules__name {
+  font-weight: 600;
+}
+
+.detachment-rules__rule > .card-text {
+  margin: 0.15rem 0 0;
+}
+
+/* A codex's detachment rules and stratagems (CodexRules), after its units. */
+.codex-rules {
+  margin-top: 1.25rem;
+}
+
+.codex-rules__header {
+  margin: 1rem 0 0.4rem;
+}
+
+.codex-rules__header:first-child {
+  margin-top: 0;
+}
+
+.codex-rules__filter {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #8886;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.codex-rules__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.codex-rules__group {
+  margin-bottom: 0.75rem;
+}
+
+.codex-rules__group > h5 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.codex-rules__entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid #8883;
+}
+
+.codex-rules__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Whose turn a stratagem is used in (CodexRules): red for only the
+   opponent's, the bottom 40% red for either. A name gets a split gradient;
+   an icon gets a red copy over it clipped to its bottom 40%. */
+.turn-either:not(.codex-box__phase) {
+  background: linear-gradient(to bottom, currentColor 60%, #d33 60%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.turn-either.codex-box__phase {
+  position: relative;
+}
+
+.turn-either__lower {
+  position: absolute;
+  inset: 0;
+  color: #d33;
+  clip-path: inset(60% 0 0 0);
+}
+
+.turn-opponent {
+  color: #d33;
 }

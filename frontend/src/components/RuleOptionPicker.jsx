@@ -1,19 +1,35 @@
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import Tooltip from '@mui/material/Tooltip'
+import { useState } from 'react'
 
-// Text followed by an info icon whose hover (or focus) tooltip holds its
-// description - or just the text, if there's no description.
-export function Described({ description, children }) {
+// Text followed by an info button that shows (and hides) its description
+// under it - tapped rather than hovered, so it works on touch screens - or
+// just the text, if there's no description. Inside a label, the button
+// doesn't tick its input.
+export function Described({ children, description }) {
+  const [open, setOpen] = useState(false)
   if (!description) return children
+  const toggle = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setOpen(!open)
+  }
   return (
     <>
-      {children}{' '}
-      <Tooltip title={<span className="card-text">{description}</span>} placement="top" arrow>
-        <span className="described-icon" tabIndex={0} aria-label={description}>
+      <span className="described">
+        {children}{' '}
+        <button
+          type="button"
+          className={`icon-button described-icon${open ? ' active' : ''}`}
+          aria-expanded={open}
+          aria-label={open ? 'Hide description' : 'Show description'}
+          title={open ? 'Hide description' : 'Show description'}
+          onClick={toggle}
+        >
           <FontAwesomeIcon icon={faCircleInfo} />
-        </span>
-      </Tooltip>
+        </button>
+      </span>
+      {open && <span className="described-text card-text">{description}</span>}
     </>
   )
 }

@@ -19,7 +19,7 @@ import DatasheetDialog from './DatasheetDialog'
 import Field from './Field'
 import ImportListForm from './ImportListForm'
 import Select from './Select'
-import { CopyButton, DatasheetButton, DeleteButton, EditButton } from './IconButtons'
+import { CopyButton, DatasheetButton, DeleteButton, EditButton, InfoButton } from './IconButtons'
 import { listPoints } from '../listPoints'
 import { listAsText } from '../listExport'
 
@@ -115,6 +115,8 @@ function ListFormPage({
   // Whether the list's export (it as text) is shown.
   const [exporting, setExporting] = useState(false)
   const [copied, setCopied] = useState(false)
+  // The detachment whose rules are shown (its id), under the detachments.
+  const [rulesShownFor, setRulesShownFor] = useState(null)
   const codex = Boolean(editingList) && view === 'codex'
   useEffect(() => {
     listDispositions()
@@ -133,6 +135,11 @@ function ListFormPage({
   const detachmentOptionsForFaction = detachments.filter(
     (d) => String(d.faction_id) === form.faction_id
   )
+  // The detachment whose rules are shown, and its rules.
+  const shownDetachment = detachmentOptionsForFaction.find((d) => d.id === rulesShownFor)
+  const shownRules = detachmentRules
+    .filter((r) => r.detachment_id === rulesShownFor)
+    .sort((a, b) => a.name.localeCompare(b.name))
   const unitsInThisList = editingList ? units.filter((u) => u.list_id === editingList.id) : []
 
   // Keyword names every model in the unit has.
@@ -486,20 +493,44 @@ function ListFormPage({
             {detachmentOptionsForFaction.length === 0 && (
               <p className="hint">Select a faction to see its detachments</p>
             )}
-            <div className="checkbox-grid">
+            <div className="detachment-grid">
               {detachmentOptionsForFaction.map((d) => (
-                <label key={d.id} className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={form.detachment_ids.includes(d.id)}
-                    onChange={() => toggleDetachment(d.id)}
+                <span key={d.id} className="detachment-option">
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={form.detachment_ids.includes(d.id)}
+                      onChange={() => toggleDetachment(d.id)}
+                    />
+                    <span className="detachment-option__text">
+                      <span className="detachment-option__name">{d.name}</span>
+                      <span className="hint">
+                        DP {d.dp}
+                        {/* (One only a list of that Chapter can take - e.g. Dark Angels.) */}
+                        {d.subfaction && <> · {d.subfaction} only</>}
+                      </span>
+                    </span>
+                  </label>
+                  <InfoButton
+                    active={rulesShownFor === d.id}
+                    label={`${d.name}'s rules`}
+                    onClick={() => setRulesShownFor(rulesShownFor === d.id ? null : d.id)}
                   />
-                  {d.name} (DP {d.dp})
-                  {/* (One only a list of that Chapter can take - e.g. Dark Angels.) */}
-                  {d.subfaction && <span className="hint"> · {d.subfaction} only</span>}
-                </label>
+                </span>
               ))}
             </div>
+            {shownDetachment && (
+              <div className="detachment-rules">
+                <strong>{shownDetachment.name}</strong>
+                {shownRules.length === 0 && <p className="hint">No detachment rules</p>}
+                {shownRules.map((r) => (
+                  <div key={r.id} className="detachment-rules__rule">
+                    <span className="detachment-rules__name">{r.name}</span>
+                    <p className="card-text">{r.description || 'No text'}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           {dispositionOptions.length > 0 && (
             // Its disposition: one its detachments offer (games use it).
@@ -576,12 +607,14 @@ function ListFormPage({
           )}
           {codex ? (
             <CodexView
-              units={codexUnits}
+              detachmentRules={detachmentRules}
+              detachments={detachments.filter((d) => editingList.detachment_ids.includes(d.id))}
               factionUnits={factionUnits}
               models={models}
-              weapons={weapons}
-              wargear={wargear}
               onOpen={setDatasheetUnit}
+              units={codexUnits}
+              wargear={wargear}
+              weapons={weapons}
             />
           ) : (
             unitGroups.map((group) => (

@@ -126,6 +126,24 @@ CORE_ENTRIES = [
         [],
     ),
     (
+        # 11th-edition datasheets' 1-5 profile: -1 to hit only (the plain
+        # "Damaged: 1-5 Wounds Remaining" also takes 3 off its OC) - e.g. the
+        # Chaos Land Raider.
+        "Damaged: 1-5 Wounds Remaining (-1 to Hit)",
+        "While this model has 1-5 wounds remaining, each time this model makes an attack, "
+        "subtract 1 from the Hit roll.",
+        [],
+        [],
+    ),
+    (
+        # As above, at 7 - e.g. Rotigus, the Great Unclean One.
+        "Damaged: 1-7 Wounds Remaining (-1 to Hit)",
+        "While this model has 1-7 wounds remaining, each time this model makes an attack, "
+        "subtract 1 from the Hit roll.",
+        [],
+        [],
+    ),
+    (
         "Damaged: 1-7 Wounds Remaining",
         "While this model has 1-7 wounds remaining, subtract 4 from this model's Objective "
         "Control characteristic and each time this model makes an attack, subtract 1 from the "
@@ -322,14 +340,19 @@ DAMAGED_PROFILES = {
     "Damaged: 1-3 Wounds Remaining": (3, 0),
     "Damaged: 1-4 Wounds Remaining": (4, 0),
     "Damaged: 1-5 Wounds Remaining": (5, 3),
+    "Damaged: 1-5 Wounds Remaining (-1 to Hit)": (5, 0),
     "Damaged: 1-6 Wounds Remaining (-1 to Hit)": (6, 0),
     "Damaged: 1-10 Wounds Remaining": (10, 5),
     "Damaged: 1-7 Wounds Remaining": (7, 4),
+    "Damaged: 1-7 Wounds Remaining (-1 to Hit)": (7, 0),
     "Damaged: 1-8 Wounds Remaining": (8, 4),
     "Damaged: 1-9 Wounds Remaining": (9, 5),
     # (Szarekh's: its weapons' Attacks halved too; the Tesseract Vault's: one
     # C'tan Power instead of -1 to hit - see the Necron RULES.)
     "Damaged: 1-6 Wounds Remaining (Szarekh)": (6, 0),
+    # (Skarbrand's: +2 Attacks for its melee weapons instead of -1 to hit - see
+    # the World Eaters RULES.)
+    "Damaged: 1-7 Wounds Remaining (Skarbrand)": (7, 0),
     "Damaged: 1-8 Wounds Remaining (Tesseract Vault)": (8, 4),
     # (The Triumph of Saint Katherine's: its weapons' Attacks halved instead
     # of -1 to hit - see the Adepta Sororitas RULES.)
@@ -341,8 +364,10 @@ CORE_RULES = {
     "Damaged: 1-4 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-6 Wounds Remaining (-1 to Hit)": [_DAMAGED_RULE],
     "Damaged: 1-5 Wounds Remaining": [_DAMAGED_RULE],
+    "Damaged: 1-5 Wounds Remaining (-1 to Hit)": [_DAMAGED_RULE],
     "Damaged: 1-10 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-7 Wounds Remaining": [_DAMAGED_RULE],
+    "Damaged: 1-7 Wounds Remaining (-1 to Hit)": [_DAMAGED_RULE],
     "Damaged: 1-8 Wounds Remaining": [_DAMAGED_RULE],
     "Damaged: 1-9 Wounds Remaining": [_DAMAGED_RULE],
     "Stealth": [

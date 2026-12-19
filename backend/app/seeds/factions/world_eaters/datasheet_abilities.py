@@ -4,10 +4,12 @@ from app.combat_rules.conditions import (
     ATTACKER_LED_BY_CHARACTER,
     CHARGED,
     CRITICAL_WOUND,
+    DAMAGED_7,
     DEFENDER_BELOW_HALF_STRENGTH,
     DEFENDER_BELOW_STARTING_STRENGTH,
     MELEE_ATTACK,
     MELEE_WEAPON,
+    PRE_WEAPON,
     RANGED_ATTACK,
     TARGET_CAN_FLY,
     TARGET_IS_CLOSEST,
@@ -17,6 +19,7 @@ from app.combat_rules.conditions import (
 )
 from app.combat_rules.effects import (
     ADD_ATTACKS_1,
+    ADD_ATTACKS_2,
     CRITICAL_HIT_5,
     FEEL_NO_PAIN_5,
     MINUS_ONE_DAMAGE,
@@ -123,6 +126,14 @@ RULES = {
             description="While leading: melee attacks re-roll Hit and Wound rolls of 1.",
         ),
     ],
+    "Damaged: 1-7 Wounds Remaining (Skarbrand)": [
+        Rule(
+            conditions=(PRE_WEAPON, MELEE_WEAPON, DAMAGED_7),
+            effects=(ADD_ATTACKS_2,),
+            description="+2 Attacks for its melee weapons while it has 1-7 wounds left (in the "
+            "calculator, when \"Attacking model is Damaged\" is ticked).",
+        ),
+    ],
     "Devastating Assault": [
         Rule(
             conditions=(CHARGED, MELEE_WEAPON, CRITICAL_WOUND),
@@ -214,7 +225,7 @@ OPTIONS = {
     },
     "Rage Embodied (Aura)": {
         "Rage Embodied": RuleOption(
-            rules=(Rule(conditions=(MELEE_ATTACK,), effects=(ADD_ATTACKS_1,)),),
+            rules=(Rule(conditions=(PRE_WEAPON, MELEE_WEAPON), effects=(ADD_ATTACKS_1,)),),
             army_wide=True, aura_range=6.0, aura_keywords=("BLOOD LEGIONS",),
             description="A friendly BLOOD LEGIONS unit within 6\": +1 Attacks for its melee "
             "weapons.",
@@ -293,6 +304,7 @@ ENTRIES = _GRANTED_ENTRIES + [
     ("Bloody Fury", "This unit's ranged attacks that target the closest eligible target can re-roll hit rolls. When this unit declares a charge, you can use this part of this ability. If you do: This unit can re-roll that charge roll. This unit must end that charge move engaged with the closest charge target.", [], []),
     ("Bloody Stampede", "Each time this model's unit ends a Charge move, select one enemy unit within Engagement Range of this model, then roll one D6: on a 2-3, that enemy unit suffers 1 mortal wound; on a 4-5, that enemy unit suffers D3 mortal wounds; on a 6, that enemy unit suffers D3+3 mortal wounds.", [], []),
     ("Daemon Lord of Khorne (Aura)", "While a friendly BLOOD LEGIONS unit is within 6\" of this model, each time a model in that unit makes a melee attack, add 1 to the Hit roll.", [], []),
+    ("Damaged: 1-7 Wounds Remaining (Skarbrand)", "While this model has 1-7 wounds remaining, add 2 to the Attacks characteristic of this model's melee weapons.", [], []),
     ("Devastating Assault", "Each time this model makes a Charge move, until the end of the turn, its melee weapons have the [DEVASTATING WOUNDS] ability.", [], []),
     ("Forwards, for Blood!", "While this model is leading a unit, you can re-roll Advance rolls made for that unit and each time that unit makes a Blood Surge move, you can re-roll the D6 used to determine how far models in that unit move.", [], []),
     ("Furious Onslaught", "Each time this model makes a ranged attack that targets the closest eligible target within 18\", you can re-roll the Hit roll.", [], []),

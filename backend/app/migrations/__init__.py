@@ -8,6 +8,7 @@ from app.migrations import (
     core_rule_texts,
     core_stratagems,
     event_companion_1_4,
+    focused_ferocity_attacks,
     hellfire_rounds_conditions,
     hull_boxes,
     kit_counts,
@@ -40,6 +41,7 @@ MIGRATIONS = [
     event_companion_1_4,
     rewritten_ability_texts,
     blessings_of_khorne,
+    focused_ferocity_attacks,
 ]
 
 

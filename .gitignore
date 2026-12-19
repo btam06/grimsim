@@ -27,3 +27,5 @@ deploy.env
 # docs/deploy.md).
 nginx/auth/
 backups/server/
+
+CLAUDE.md
